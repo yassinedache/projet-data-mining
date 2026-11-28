@@ -31,7 +31,7 @@ projet-data-mining/
 │   ├── naive_bayes.py      # Lina
 │   ├── c45.py              # Lina2
 │   └── cart.py             # Maria
-├── web/                    # l'interface (même design que le PFE)
+├── web/                    # l'interface (Yacine)
 │   ├── index.html
 │   ├── css/app.css
 │   ├── js/app.js

@@ -1,0 +1,135 @@
+"""Import des fichiers (CSV, Excel une feuille, ARFF) et résumé du dataset pour la page Données.
+
+Responsable : Yacine.
+"""
+
+import io
+from pathlib import Path
+
+import arff
+import numpy as np
+import pandas as pd
+
+FORMATS = (".csv", ".txt", ".xlsx", ".xls", ".arff")
+
+
+def charger_fichier(nom, contenu):
+    """Lit le fichier envoyé par l'interface. Renvoie (DataFrame, avertissement ou None)."""
+    extension = Path(nom).suffix.lower()
+    avertissement = None
+    if extension in (".csv", ".txt"):
+        df = pd.read_csv(io.BytesIO(contenu), sep=None, engine="python")
+    elif extension in (".xlsx", ".xls"):
+        classeur = pd.ExcelFile(io.BytesIO(contenu))
+        if len(classeur.sheet_names) > 1:
+            avertissement = (f"Le fichier contient {len(classeur.sheet_names)} feuilles : "
+                             f"seule la première ({classeur.sheet_names[0]}) a été lue.")
+        df = classeur.parse(classeur.sheet_names[0])
+    elif extension == ".arff":
+        df = lire_arff(contenu.decode("utf-8", errors="replace"))
+    else:
+        raise ValueError(f"format non supporté ({extension}). Formats acceptés : CSV, Excel, ARFF.")
+    df = df.dropna(axis=1, how="all")
+    if df.empty or df.shape[1] < 2:
+        raise ValueError("le fichier est vide ou n'a qu'une seule colonne.")
+    df.columns = [str(c).strip() for c in df.columns]
+    return df, avertissement
+
+
+def lire_arff(texte):
+    contenu = arff.loads(texte)
+    colonnes = [a[0] for a in contenu["attributes"]]
+    return pd.DataFrame(contenu["data"], columns=colonnes).replace({None: np.nan})
+
+
+def est_numerique(serie):
+    return pd.api.types.is_numeric_dtype(serie) and not pd.api.types.is_bool_dtype(serie)
+
+
+def propre(valeur):
+    """Convertit une valeur pandas/numpy en valeur JSON (NaN devient None)."""
+    if valeur is None:
+        return None
+    if isinstance(valeur, (np.integer,)):
+        return int(valeur)
+    if isinstance(valeur, (float, np.floating)):
+        return None if np.isnan(valeur) else round(float(valeur), 4)
+    if isinstance(valeur, (np.bool_, bool)):
+        return bool(valeur)
+    if pd.isna(valeur):
+        return None
+    return str(valeur)
+
+
+def distribution(serie):
+    serie = serie.dropna()
+    if serie.empty:
+        return {"labels": [], "valeurs": []}
+    if est_numerique(serie) and serie.nunique() > 10:
+        effectifs, bornes = np.histogram(serie, bins=10)
+        labels = [f"{bornes[i]:.3g} – {bornes[i + 1]:.3g}" for i in range(len(effectifs))]
+        return {"labels": labels, "valeurs": [int(v) for v in effectifs]}
+    comptes = serie.astype(str).value_counts().head(15)
+    return {"labels": list(comptes.index), "valeurs": [int(v) for v in comptes.values]}
+
+
+def resume(df, nom, cible):
+    """Tout ce que la page Données affiche, au format JSON."""
+    numeriques = [c for c in df.columns if est_numerique(df[c])]
+    attributs = [{"nom": c,
+                  "type": "numérique" if c in numeriques else "catégoriel",
+                  "dtype": str(df[c].dtype),
+                  "manquantes": int(df[c].isna().sum()),
+                  "uniques": int(df[c].nunique())}
+                 for c in df.columns]
+    stats = []
+    for c in numeriques:
+        s = df[c].dropna()
+        if s.empty:
+            continue
+        stats.append({"nom": c, "min": propre(s.min()), "q1": propre(s.quantile(.25)),
+                      "mediane": propre(s.median()), "q3": propre(s.quantile(.75)),
+                      "max": propre(s.max()), "moyenne": propre(s.mean()), "ecart_type": propre(s.std())})
+    correlation = None
+    if len(numeriques) >= 2:
+        m = df[numeriques].corr().round(2)
+        correlation = {"colonnes": numeriques, "matrice": [[propre(v) for v in ligne] for ligne in m.values]}
+    apercu = df.head(10)
+    classes = None
+    if cible in df.columns:
+        comptes = df[cible].astype(str).value_counts()
+        classes = {"nombre": int(len(comptes)), "labels": list(comptes.index[:12]),
+                   "valeurs": [int(v) for v in comptes.values[:12]]}
+    return {
+        "nom": nom,
+        "lignes": int(df.shape[0]),
+        "colonnes": int(df.shape[1]),
+        "manquantes": int(df.isna().sum().sum()),
+        "lignes_incompletes": int(df.isna().any(axis=1).sum()),
+        "doublons": int(df.duplicated().sum()),
+        "cible": cible,
+        "classes": classes,
+        "attributs": attributs,
+        "apercu": {"colonnes": list(apercu.columns),
+                   "lignes": [[propre(v) for v in ligne] for ligne in apercu.itertuples(index=False)]},
+        "stats": stats,
+        "distributions": {c: distribution(df[c]) for c in df.columns},
+        "correlation": correlation,
+    }
+
+
+def champs_formulaire(df, cible):
+    """Les champs du formulaire de la page Prédiction (une ligne à saisir)."""
+    champs = []
+    for c in df.columns:
+        if c == cible:
+            continue
+        s = df[c].dropna()
+        if est_numerique(df[c]):
+            champs.append({"nom": c, "type": "nombre", "min": propre(s.min()), "max": propre(s.max()),
+                           "defaut": propre(s.median())})
+        else:
+            choix = sorted(s.astype(str).unique())[:100]
+            champs.append({"nom": c, "type": "choix", "choix": choix,
+                           "defaut": str(s.mode().iloc[0]) if not s.empty else None})
+    return champs

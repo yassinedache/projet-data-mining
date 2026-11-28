@@ -1,0 +1,72 @@
+# DataMiner – Projet Data Mining
+
+Application web (Flask) pour importer un dataset, le prétraiter, entraîner 4 classifieurs
+(KNN, Naïve Bayes, C4.5, CART), les évaluer et faire des prédictions.
+
+USTHB · Master 1 HPC · Module Data Mining
+Équipe : Yacine (chef de projet), Akram, Salim, Lina, Lina2, Maria
+
+## Lancer l'application
+
+```bash
+pip install -r requirements.txt
+python app.py
+```
+
+Puis ouvrir http://127.0.0.1:5000
+
+## Structure du projet
+
+```text
+projet-data-mining/
+├── app.py                  # serveur Flask + routes de l'API (Yacine)
+├── utils/
+│   ├── chargement.py       # import CSV / Excel / ARFF + résumé pour la page Données (Yacine)
+│   ├── pretraitement.py    # techniques du TP1 + découpage train/test (Yacine A, Akram B)
+│   ├── evaluation.py       # métriques, matrice de confusion, ROC (Salim)
+│   ├── prediction.py       # prédiction d'une nouvelle ligne (Lina)
+│   └── exemples.py         # résultats d'exemple tant que le code n'est pas fait
+├── modeles/
+│   ├── knn.py              # Salim
+│   ├── naive_bayes.py      # Lina
+│   ├── c45.py              # Lina2
+│   └── cart.py             # Maria
+├── web/                    # l'interface (même design que le PFE)
+│   ├── index.html
+│   ├── css/app.css
+│   ├── js/app.js
+│   ├── assets/
+│   └── vendor/chart.umd.min.js
+├── data/                   # le dataset choisi (.csv, .xlsx, .arff)
+├── rapport/                # le rapport final
+└── requirements.txt
+```
+
+## Ce qui est fait / ce qui reste à faire
+
+L'interface est prête. L'import (CSV, Excel, ARFF) et la page Données marchent déjà.
+Le reste est prêt à être codé : chaque fonction à écrire lève pour l'instant `NotImplementedError`.
+Tant qu'elle n'est pas codée, l'interface affiche un **bandeau jaune** qui dit quel fichier et quelle
+fonction il faut compléter, avec un résultat d'exemple pour voir le design.
+
+| Fichier | Fonctions à coder | Qui |
+| --- | --- | --- |
+| `utils/pretraitement.py` | `supprimer_colonnes`, `supprimer_doublons`, `traiter_manquantes` | Yacine |
+| `utils/pretraitement.py` | `traiter_outliers`, `normaliser`, `encoder`, `discretiser`, `decouper` | Akram |
+| `modeles/knn.py` + `utils/evaluation.py` | `entrainer`, `details` + `evaluer` | Salim |
+| `modeles/naive_bayes.py` + `utils/prediction.py` | `entrainer`, `details` + `predire` | Lina |
+| `modeles/c45.py` | `entrainer`, `details` | Lina2 |
+| `modeles/cart.py` | `entrainer`, `details` | Maria |
+
+Ce que chaque fonction reçoit et doit renvoyer est écrit dans sa docstring.
+Vous n'avez pas besoin de toucher au HTML ou au JavaScript : l'interface affiche directement ce que vos fonctions renvoient.
+
+- Une étape de prétraitement reçoit une copie du DataFrame et renvoie `(nouveau_df, message)`.
+- Les options des étapes (méthodes, colonnes) sont dans la liste `ETAPES` de `utils/pretraitement.py`.
+- Les paramètres d'un modèle (curseurs et listes) sont dans la liste `PARAMETRES` de son fichier.
+
+## Règles GitHub
+
+- Une branche par personne : `akram/pretraitement`, `salim/knn`, `lina/naive-bayes`, `lina2/c45`, `maria/cart`.
+- Personne ne pousse directement sur `main` : faites une Pull Request, Yacine la teste et la fusionne.
+- Des commits clairs en français, par exemple : `KNN : ajout de la courbe accuracy en fonction de k`.

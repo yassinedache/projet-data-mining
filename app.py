@@ -22,6 +22,8 @@ ETAT = {
     "cible": None,
     "avertissement": None,
     "historique": [],
+    "traitees": {},
+    "etape": 0,
     "split": None,
     "decoupage": None,
     "a_faire_decoupage": None,
@@ -37,6 +39,9 @@ def erreur(message, code=400):
 def resume():
     r = chargement.resume(ETAT["df"], ETAT["nom"], ETAT["cible"])
     r["historique"] = ETAT["historique"]
+    r["traitees"] = ETAT["traitees"]
+    r["etape"] = ETAT["etape"]
+    r["nb_etapes"] = len(pretraitement.ETAPES)
     r["decoupage"] = ETAT["decoupage"]
     r["avertissement"] = ETAT["avertissement"]
     return r
@@ -67,7 +72,7 @@ def upload():
     except Exception as e:
         return erreur(f"Impossible de lire le fichier : {e}")
     ETAT.update(df_original=df, df=df.copy(), nom=fichier.filename, cible=str(df.columns[-1]),
-                avertissement=avertissement, historique=[])
+                avertissement=avertissement, historique=[], traitees={}, etape=0)
     oublier_entrainement()
     return jsonify(resume())
 
@@ -99,9 +104,12 @@ def appliquer_etape():
     if ETAT["df"] is None:
         return erreur("Importez d'abord un fichier.")
     corps = request.get_json(silent=True) or {}
-    etape = next((e for e in pretraitement.ETAPES if e["id"] == corps.get("etape")), None)
-    if etape is None:
+    numero = next((i for i, e in enumerate(pretraitement.ETAPES) if e["id"] == corps.get("etape")), None)
+    if numero is None:
         return erreur("Étape inconnue.")
+    if numero != ETAT["etape"]:
+        return erreur("Faites les étapes du prétraitement dans l'ordre.")
+    etape = pretraitement.ETAPES[numero]
     fonction = getattr(pretraitement, etape["fonction"])
     try:
         df, message = fonction(ETAT["df"].copy(), methode=corps.get("methode"),
@@ -114,14 +122,27 @@ def appliquer_etape():
     if ETAT["cible"] not in df.columns:
         ETAT["cible"] = str(df.columns[-1])
     ETAT["historique"].append(f"{etape['titre']} : {message}")
+    deja = ETAT["traitees"].setdefault(etape["id"], [])
+    deja.extend(c for c in (corps.get("colonnes") or []) if c not in deja)
     oublier_entrainement()
     return jsonify(resume() | {"message": message})
+
+
+@app.post("/api/pretraitement/suivant")
+def etape_suivante():
+    """Passe à l'étape suivante du prétraitement (après l'avoir faite, ou pour la sauter)."""
+    if ETAT["df"] is None:
+        return erreur("Importez d'abord un fichier.")
+    ETAT["etape"] = min(ETAT["etape"] + 1, len(pretraitement.ETAPES))
+    return jsonify(resume())
 
 
 @app.post("/api/decoupage")
 def decoupage():
     if ETAT["df"] is None:
         return erreur("Importez d'abord un fichier.")
+    if ETAT["etape"] < len(pretraitement.ETAPES):
+        return erreur("Terminez d'abord les étapes du prétraitement (ou passez-les).")
     corps = request.get_json(silent=True) or {}
     test = int(corps.get("test", 30))
     graine = int(corps.get("graine", 42))
@@ -144,7 +165,9 @@ def decoupage():
 def reinitialiser():
     if ETAT["df_original"] is None:
         return erreur("Importez d'abord un fichier.")
-    ETAT.update(df=ETAT["df_original"].copy(), historique=[], cible=str(ETAT["df_original"].columns[-1]))
+    colonnes = ETAT["df_original"].columns
+    cible = ETAT["cible"] if ETAT["cible"] in colonnes else str(colonnes[-1])
+    ETAT.update(df=ETAT["df_original"].copy(), historique=[], traitees={}, etape=0, cible=cible)
     oublier_entrainement()
     return jsonify(resume())
 
@@ -203,11 +226,23 @@ def resultats():
     return jsonify(list(ETAT["resultats"].values()))
 
 
+def champs_prediction():
+    """Les colonnes à saisir pour prédire : celles du fichier d'origine, sans la cible ni les colonnes supprimées."""
+    df, original = ETAT["df"], ETAT["df_original"]
+    supprimees = [c for c in original.columns
+                  if c not in df.columns and not any(str(d).startswith(f"{c}_") for d in df.columns)]
+    return chargement.champs_formulaire(original.drop(columns=supprimees), ETAT["cible"])
+
+
+def transfo_actuel():
+    return ETAT["split"].get("transfo") if isinstance(ETAT["split"], dict) else None
+
+
 @app.get("/api/formulaire")
 def formulaire():
     if ETAT["df_original"] is None:
         return jsonify({"champs": [], "modeles": []})
-    champs = chargement.champs_formulaire(ETAT["df_original"], ETAT["cible"])
+    champs = champs_prediction()
     modeles = [{"id": r["modele"], "nom": r["nom"], "exemple": bool(r.get("exemple"))}
                for r in ETAT["resultats"].values()]
     return jsonify({"champs": champs, "modeles": modeles})
@@ -224,8 +259,7 @@ def predire():
     try:
         if resultat.get("exemple"):
             raise NotImplementedError(resultat.get("a_faire"))
-        transfo = ETAT["split"].get("transfo") if isinstance(ETAT["split"], dict) else None
-        sortie = prediction.predire(ETAT["modeles"][identifiant], transfo, valeurs)
+        sortie = prediction.predire(ETAT["modeles"][identifiant], transfo_actuel(), valeurs)
     except NotImplementedError as e:
         sortie = exemples.prediction(classes_cible())
         sortie["exemple"] = True
@@ -234,6 +268,56 @@ def predire():
         return erreur(str(e))
     sortie["modele"] = resultat["nom"]
     return jsonify(sortie)
+
+
+@app.post("/api/predire-fichier")
+def predire_fichier():
+    """Prédit toutes les lignes d'un fichier importé dans la page Prédiction (en appelant predire() ligne par ligne)."""
+    identifiant = request.form.get("modele")
+    resultat = ETAT["resultats"].get(identifiant)
+    if resultat is None:
+        return erreur("Entraînez d'abord ce modèle dans la page Classification.")
+    fichier = request.files.get("fichier")
+    if fichier is None or not fichier.filename:
+        return erreur("Aucun fichier reçu.")
+    try:
+        df, _ = chargement.charger_fichier(fichier.filename, fichier.read())
+    except Exception as e:
+        return erreur(f"Impossible de lire le fichier : {e}")
+    attendues = [c["nom"] for c in champs_prediction()]
+    manquantes = [c for c in attendues if c not in df.columns]
+    if manquantes:
+        return erreur("Colonnes manquantes dans le fichier : " + ", ".join(manquantes))
+    if len(df) > 5000:
+        return erreur("Le fichier a trop de lignes (5 000 au maximum).")
+    lignes = [{c: chargement.brut(v) for c, v in zip(attendues, ligne)} for ligne in df[attendues].itertuples(index=False)]
+    a_faire = None
+    try:
+        if resultat.get("exemple"):
+            raise NotImplementedError(resultat.get("a_faire"))
+        modele, transfo = ETAT["modeles"][identifiant], transfo_actuel()
+        sorties = [prediction.predire(modele, transfo, v) for v in lignes]
+    except NotImplementedError as e:
+        sorties = exemples.predictions(classes_cible(), len(lignes))
+        a_faire = str(e)
+    except (ValueError, KeyError) as e:
+        return erreur(str(e))
+    reponse = {
+        "modele": resultat["nom"],
+        "fichier": fichier.filename,
+        "n": len(lignes),
+        "colonnes": attendues,
+        "lignes": [[chargement.propre(v[c]) for c in attendues] for v in lignes],
+        "predictions": [{"classe": str(s["classe"]),
+                         "proba": round(max(s["probas"].values()), 4) if s.get("probas") else None} for s in sorties],
+    }
+    if ETAT["cible"] in df.columns:
+        vraies = df[ETAT["cible"]].astype(str).tolist()
+        bonnes = sum(p["classe"] == v for p, v in zip(reponse["predictions"], vraies))
+        reponse["verite"] = {"colonne": ETAT["cible"], "bonnes": bonnes, "total": len(vraies)}
+    if a_faire:
+        reponse.update(exemple=True, a_faire=a_faire)
+    return jsonify(reponse)
 
 
 if __name__ == "__main__":

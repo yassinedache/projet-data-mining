@@ -61,6 +61,13 @@ def propre(valeur):
     return str(valeur)
 
 
+def brut(valeur):
+    """Valeur Python simple, sans arrondi (NaN devient None) : pour l'envoyer à predire()."""
+    if valeur is None or (not isinstance(valeur, str) and pd.isna(valeur)):
+        return None
+    return valeur.item() if hasattr(valeur, "item") else valeur
+
+
 def distribution(serie):
     serie = serie.dropna()
     if serie.empty:
@@ -73,6 +80,12 @@ def distribution(serie):
     return {"labels": list(comptes.index), "valeurs": [int(v) for v in comptes.values]}
 
 
+def valeurs_en_double(serie):
+    """Nombre de catégories qui sont la même écrite autrement (ex. furnished et FUrnished → 1)."""
+    s = serie.dropna().astype(str)
+    return int(s.nunique() - s.str.strip().str.lower().nunique())
+
+
 def resume(df, nom, cible):
     """Tout ce que la page Données affiche, au format JSON."""
     numeriques = [c for c in df.columns if est_numerique(df[c])]
@@ -80,7 +93,8 @@ def resume(df, nom, cible):
                   "type": "numérique" if c in numeriques else "catégoriel",
                   "dtype": str(df[c].dtype),
                   "manquantes": int(df[c].isna().sum()),
-                  "uniques": int(df[c].nunique())}
+                  "uniques": int(df[c].nunique()),
+                  "casse": 0 if c in numeriques else valeurs_en_double(df[c])}
                  for c in df.columns]
     stats = []
     for c in numeriques:

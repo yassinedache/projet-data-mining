@@ -40,6 +40,13 @@ def resultat(modele, classes):
     return {"metriques": dict(m), "classes": classes, "matrice": matrice, "roc": roc, "details": details}
 
 
+def predictions(classes, n):
+    classes = _classes(classes)
+    reste = round(0.3 / (len(classes) - 1), 2)
+    return [{"classe": classes[i % len(classes)],
+             "probas": {c: 0.7 if c == classes[i % len(classes)] else reste for c in classes}} for i in range(n)]
+
+
 def prediction(classes):
     classes = _classes(classes)
     probas = [0.72] + [round(0.28 / (len(classes) - 1), 2)] * (len(classes) - 1)

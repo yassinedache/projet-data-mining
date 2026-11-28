@@ -135,21 +135,26 @@
       <div id="preVide"></div>
       <div id="preContenu" hidden>
         <div class="kpis" id="kpisPre"></div>
-        <div class="steps-grid" id="etapes"></div>
-        <div class="grid2">
-          <div class="card">
-            <div class="step-head"><span class="step-num">✂</span><h2>Découpage train / test</h2></div>
-            <div class="settings two">
+        <div class="etapes-liste" id="etapes"></div>
+        <div class="card">
+          <h2>Données après prétraitement (10 premières lignes)</h2>
+          <p class="hint">Ce tableau se met à jour après chaque étape.</p>
+          <div class="table-wrap"><table class="data" id="apercuPre"></table></div>
+        </div>
+        <div class="card etape" id="decoupageCard">
+          <div class="etape-head"><div class="etape-titre"><span class="step-num" id="decoupageNum">8</span><h2>Découpage train / test</h2></div><div class="row"><span class="owner">Akram</span></div></div>
+          <div id="decoupageCorps">
+            <div class="settings two mt">
               <label class="slider"><span>Part du test<output id="testOut">30 %</output></span><input type="range" id="testPct" min="10" max="50" step="5" value="30"></label>
               <label class="field"><span>Graine (random_state)</span><input type="number" id="graine" value="42" min="0"></label>
             </div>
-            <div class="row mt"><button type="button" class="btn primary" id="decouperBtn">Découper</button><span class="owner">Akram</span></div>
-            <div id="decoupageInfo"></div>
+            <div class="row mt"><button type="button" class="btn primary" id="decouperBtn">Découper</button></div>
           </div>
-          <div class="card">
-            <div class="card-head"><h2>Historique</h2><button type="button" class="btn small" id="resetBtn">Réinitialiser</button></div>
-            <ol class="historique" id="historique"></ol>
-          </div>
+          <div id="decoupageInfo"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Historique</h2><button type="button" class="btn small" id="resetBtn">Réinitialiser</button></div>
+          <ol class="historique" id="historique"></ol>
         </div>
       </div>
     </div>
@@ -213,8 +218,25 @@
           <label class="field narrow"><span>Modèle entraîné</span><select id="predModele"></select></label>
         </div>
         <div class="card">
-          <div class="step-head"><span class="step-num">2</span><h2>Saisir les valeurs</h2></div>
-          <form class="form-grid" id="predForm"></form>
+          <div class="card-head">
+            <div class="step-head"><span class="step-num">2</span><h2 id="predTitre">Saisir une ligne</h2></div>
+            <button type="button" class="btn small" id="predSwitch"></button>
+          </div>
+          <div id="predModeLigne"><form class="form-grid" id="predForm"></form></div>
+          <div id="predModeFichier" hidden>
+            <label class="drop" id="predDrop" for="predFile">
+              <input type="file" id="predFile" accept=".csv,.txt,.xlsx,.xls,.arff" class="sr-only">
+              <span class="drop-icon"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#1a73e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span>
+              <span class="drop-text">Cliquez pour choisir un fichier ou glissez-le ici</span>
+              <span class="drop-format">CSV, Excel (une seule feuille) ou ARFF · une ligne par exemple à prédire</span>
+            </label>
+            <div class="file-info" id="predFileInfo" hidden>
+              <span class="file-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
+              <div class="file-details"><div class="file-name" id="predFileName"></div><div class="file-meta">Prêt : cliquez sur « Prédire »</div></div>
+              <button type="button" class="btn small" id="predFileChange">Changer de fichier</button>
+            </div>
+            <p class="hint" id="predColonnes"></p>
+          </div>
         </div>
         <div class="start-row">
           <button type="button" class="btn primary big" id="predBtn">Prédire</button>

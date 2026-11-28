@@ -51,8 +51,8 @@ fonction il faut compléter, avec un résultat d'exemple pour voir le design.
 
 | Fichier | Fonctions à coder | Qui |
 | --- | --- | --- |
-| `utils/pretraitement.py` | `supprimer_colonnes`, `supprimer_doublons`, `traiter_manquantes` | Yacine |
-| `utils/pretraitement.py` | `traiter_outliers`, `normaliser`, `encoder`, `discretiser`, `decouper` | Akram |
+| `utils/pretraitement.py` | `supprimer_colonnes`, `uniformiser_categories`, `traiter_manquantes`, `supprimer_doublons` | Yacine |
+| `utils/pretraitement.py` | `traiter_outliers`, `normaliser`, `encoder`, `decouper` | Akram |
 | `modeles/knn.py` + `utils/evaluation.py` | `entrainer`, `details` + `evaluer` | Salim |
 | `modeles/naive_bayes.py` + `utils/prediction.py` | `entrainer`, `details` + `predire` | Lina |
 | `modeles/c45.py` | `entrainer`, `details` | Lina2 |
@@ -61,6 +61,8 @@ fonction il faut compléter, avec un résultat d'exemple pour voir le design.
 Ce que chaque fonction reçoit et doit renvoyer est écrit dans sa docstring.
 Vous n'avez pas besoin de toucher au HTML ou au JavaScript : l'interface affiche directement ce que vos fonctions renvoient.
 
+- Le prétraitement se fait dans cet ordre : supprimer des colonnes → corriger les catégories → valeurs manquantes
+  → doublons → valeurs aberrantes (IQR) → normalisation → encodage → découpage train/test.
 - Une étape de prétraitement reçoit une copie du DataFrame et renvoie `(nouveau_df, message)`.
 - Les options des étapes (méthodes, colonnes) sont dans la liste `ETAPES` de `utils/pretraitement.py`.
 - Les paramètres d'un modèle (curseurs et listes) sont dans la liste `PARAMETRES` de son fichier.

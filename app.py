@@ -288,21 +288,32 @@ def entrainer():
     if ETAT["split"] is None:
         return erreur("Faites d'abord le découpage train/test dans la page Prétraitement.")
     params = lire_parametres(module, corps.get("params") or {})
+    modele = None
     try:
         if ETAT["split"] == "exemple":
             raise NotImplementedError(ETAT["a_faire_decoupage"])
         s = ETAT["split"]
         modele = module.entrainer(s["X_train"], s["y_train"], **params)
-        resultat = evaluation.evaluer(modele, s["X_train"], s["y_train"], s["X_test"], s["y_test"])
-        try:
-            resultat["details"] = module.details(modele, s)
-        except NotImplementedError:
-            resultat["details"] = None
         ETAT["modeles"][identifiant] = modele
+        resultat = evaluation.evaluer(modele, s["X_train"], s["y_train"], s["X_test"], s["y_test"])
     except NotImplementedError as e:
         resultat = exemples.resultat(identifiant, classes_cible())
         resultat["exemple"] = True
         resultat["a_faire"] = str(e)
+    except ValueError as e:
+        texte = str(e)
+        if "convert string to float" in texte or "could not convert" in texte:
+            return erreur("Le modèle a besoin de nombres : faites l'étape « Encodage » des attributs catégoriels "
+                          "dans le Prétraitement.")
+        if "NaN" in texte:
+            return erreur("Il reste des valeurs manquantes : faites l'étape « Valeurs manquantes » dans le Prétraitement.")
+        return erreur(f"Entraînement impossible : {texte}")
+    # Les détails (courbe, image de l'arbre…) viennent du vrai modèle, même si l'évaluation n'est pas encore codée.
+    if modele is not None:
+        try:
+            resultat["details"] = module.details(modele, ETAT["split"])
+        except NotImplementedError:
+            resultat["details"] = None
     resultat.update(modele=identifiant, nom=module.NOM, params=params)
     ETAT["resultats"][identifiant] = resultat
     return jsonify(resultat)

@@ -401,4 +401,11 @@ def predire_fichier():
 
 
 if __name__ == "__main__":
+    import os
+    import threading
+    import webbrowser
+
+    # ouvre le navigateur une seule fois (le mode debug relance le script quand un fichier change)
+    if os.environ.get("WERKZEUG_RUN_MAIN") != "true" and not os.environ.get("PAS_DE_NAVIGATEUR"):
+        threading.Timer(1.5, lambda: webbrowser.open("http://127.0.0.1:5000")).start()
     app.run(debug=True)

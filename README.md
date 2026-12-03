@@ -8,36 +8,36 @@ USTHB · Master 1 HPC · Module Data Mining
 
 ## Lancer l'application
 
-```bash
-pip install -r requirements.txt
-python app.py
-```
+**Windows : double-cliquer sur `lancer.bat`.** Il fait tout seul :
+1. `git pull` (récupère la dernière version du groupe) ;
+2. installe les bibliothèques qui manquent (`requirements.txt`) ;
+3. lance le serveur et ouvre le navigateur sur http://127.0.0.1:5000.
 
-Puis ouvrir http://127.0.0.1:5000
+Mac / Linux : `./lancer.sh`. À la main : `pip install -r requirements.txt` puis `python app.py`.
+
+Pendant que l'application tourne, un `git pull` ou une modification de code est pris en compte tout seul :
+il suffit de recharger la page (le serveur redémarre et le navigateur ne garde pas l'ancienne interface).
 
 ⚠️ Ne pas ouvrir `web/index.html` en double-cliquant : l'interface a besoin du serveur Flask.
 
-### L'interface ne marche pas ?
+### Une seule fois : si vous aviez cloné le projet avant le 30/11
 
-1. **Récupérer la dernière version.** L'historique du dépôt a été réécrit le 30/11 : si vous aviez cloné avant,
-   `git pull` ne suffit pas (erreur « divergent branches » ou « unrelated histories »). Une seule fois :
+L'historique du dépôt a été réécrit le 30/11 : `git pull` affiche « divergent branches » ou
+« unrelated histories ». Tapez une seule fois dans le dossier du projet, puis tout remarche avec `lancer.bat` :
 
-   ```bash
-   git fetch origin
-   git reset --hard origin/main
-   ```
+```bash
+git fetch origin
+git reset --hard origin/main
+```
 
-   (`reset --hard` efface les modifications locales non poussées : copiez-les ailleurs avant si vous en avez.)
-   Vérifiez avec `git log --oneline -1` : vous devez voir le dernier commit du dépôt sur GitHub.
-2. **Installer les bibliothèques** : `pip install -r requirements.txt` (Python 3.8 ou plus récent).
-3. **Lancer le serveur** : `python app.py` dans le dossier du projet, puis ouvrir http://127.0.0.1:5000.
-4. **Recharger la page sans le cache** : Ctrl + F5.
-5. Si `python app.py` affiche une erreur, envoyez la capture au groupe.
+(`reset --hard` efface les modifications locales non poussées : copiez-les ailleurs avant si vous en avez.)
+Si `lancer.bat` affiche une erreur, envoyez la capture au groupe.
 
 ## Structure du projet
 
 ```text
 projet-data-mining/
+├── lancer.bat / lancer.sh  # double-clic : mise à jour + installation + lancement
 ├── app.py                  # serveur Flask + routes de l'API (Yacine)
 ├── utils/
 │   ├── chargement.py       # import CSV / Excel / ARFF + résumé pour la page Données (Yacine)

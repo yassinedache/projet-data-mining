@@ -15,6 +15,25 @@ python app.py
 
 Puis ouvrir http://127.0.0.1:5000
 
+⚠️ Ne pas ouvrir `web/index.html` en double-cliquant : l'interface a besoin du serveur Flask.
+
+### L'interface ne marche pas ?
+
+1. **Récupérer la dernière version.** L'historique du dépôt a été réécrit le 30/11 : si vous aviez cloné avant,
+   `git pull` ne suffit pas (erreur « divergent branches » ou « unrelated histories »). Une seule fois :
+
+   ```bash
+   git fetch origin
+   git reset --hard origin/main
+   ```
+
+   (`reset --hard` efface les modifications locales non poussées : copiez-les ailleurs avant si vous en avez.)
+   Vérifiez avec `git log --oneline -1` : vous devez voir le dernier commit du dépôt sur GitHub.
+2. **Installer les bibliothèques** : `pip install -r requirements.txt` (Python 3.8 ou plus récent).
+3. **Lancer le serveur** : `python app.py` dans le dossier du projet, puis ouvrir http://127.0.0.1:5000.
+4. **Recharger la page sans le cache** : Ctrl + F5.
+5. Si `python app.py` affiche une erreur, envoyez la capture au groupe.
+
 ## Structure du projet
 
 ```text

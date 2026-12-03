@@ -305,3 +305,8 @@ table.data td.alerte { color: var(--red); font-weight: 700; }
 .stats-details { margin-top: 16px; }
 .stats-details summary { cursor: pointer; color: var(--blue); font-weight: 600; font-size: 14px; }
 .stats-details .table-wrap { margin-top: 10px; }
+
+/* ---------- serveur non lancé ---------- */
+.bandeau-serveur { background: var(--red-soft); color: #7f1d1d; border-bottom: 1px solid #f5c2c0; padding: 12px 16px; text-align: center; font-size: 15px; line-height: 1.6; }
+.bandeau-serveur code { background: #fff; color: #7f1d1d; }
+.bandeau-serveur a { color: #7f1d1d; font-weight: 700; }

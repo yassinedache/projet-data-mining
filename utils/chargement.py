@@ -124,7 +124,7 @@ def resume(df, nom, cible):
             continue
         stats.append({"nom": c, "min": propre(s.min()), "q1": propre(s.quantile(.25)),
                       "mediane": propre(s.median()), "q3": propre(s.quantile(.75)),
-                      "max": propre(s.max()), "moyenne": propre(s.mean()), "ecart_type": propre(s.std())} | boite(s))
+                      "max": propre(s.max()), "moyenne": propre(s.mean()), "ecart_type": propre(s.std()), **boite(s)})
     correlation = None
     if len(numeriques) >= 2:
         m = df[numeriques].corr().round(2)

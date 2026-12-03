@@ -22,7 +22,12 @@
     if (options.json !== undefined) {
       options = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(options.json) };
     }
-    const r = await fetch(url, options);
+    let r;
+    try {
+      r = await fetch(url, options);
+    } catch (e) {
+      throw new Error("Le serveur ne répond pas : lancez « python app.py » puis ouvrez http://127.0.0.1:5000");
+    }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.erreur || `Erreur ${r.status}`);
     return j;
@@ -842,6 +847,19 @@
     $("#predResultat").addEventListener("click", (e) => { if (e.target.closest("#lotCsv")) telechargerLot(); });
   }
 
+  /* Bandeau rouge qui reste affiché : la page est ouverte sans le serveur Flask. */
+  function bandeauServeur() {
+    if (window.DEMO_CSV || $("#bandeauServeur")) return;
+    const fichier = location.protocol === "file:";
+    const b = document.createElement("div");
+    b.id = "bandeauServeur";
+    b.className = "bandeau-serveur";
+    b.innerHTML = `<b>${fichier ? "Cette page a été ouverte en double-cliquant sur index.html." : "Le serveur Flask ne répond pas."}</b>
+      Dans le dossier du projet, lancez <code>pip install -r requirements.txt</code> puis <code>python app.py</code>,
+      et ouvrez <a href="http://127.0.0.1:5000">http://127.0.0.1:5000</a>.`;
+    document.body.prepend(b);
+  }
+
   async function demarrer() {
     brancher();
     try {
@@ -852,7 +870,7 @@
       S.modeles = modeles;
       resultats.forEach((r) => { S.resultats[r.modele] = r; });
     } catch (e) {
-      toast("Le serveur Flask ne répond pas. Lancez : python app.py", true);
+      bandeauServeur();
     }
     route();
   }

@@ -6,9 +6,16 @@ Tant qu'une fonction de l'équipe lève NotImplementedError, l'API renvoie un r�
 avec le champ "a_faire" : l'interface affiche alors un bandeau jaune qui dit quoi coder et où.
 """
 
+import sys
 from pathlib import Path
 
-from flask import Flask, jsonify, request, send_from_directory
+if sys.version_info < (3, 8):
+    sys.exit("Python 3.8 ou plus récent est nécessaire (python --version pour vérifier).")
+try:
+    from flask import Flask, jsonify, request, send_from_directory
+    import arff, numpy, openpyxl, pandas, sklearn  # noqa: F401  (vérifie que tout est installé)
+except ImportError as e:
+    sys.exit(f"Bibliothèque manquante : {e.name}. Dans le dossier du projet, lancez : pip install -r requirements.txt")
 
 from modeles import MODELES
 from utils import chargement, evaluation, exemples, prediction, pretraitement
@@ -176,7 +183,7 @@ def appliquer_etape():
                 s["X_train"].copy(), s["X_test"].copy(), methode=options["methode"],
                 colonnes=options["colonnes"], y_train=s["y_train"], y_test=s["y_test"], **options["autres"])
     except NotImplementedError as e:
-        return jsonify(resume() | {"a_faire": str(e)})
+        return jsonify({**resume(), "a_faire": str(e)})
     except (ValueError, KeyError, TypeError) as e:
         return erreur(str(e))
 
@@ -202,7 +209,7 @@ def appliquer_etape():
     ETAT["historique"].append(f"{etape['titre']} : {message}")
     deja = ETAT["traitees"].setdefault(etape["id"], [])
     deja.extend(c for c in options["colonnes"] if c not in deja)
-    return jsonify(resume() | {"message": message})
+    return jsonify({**resume(), "message": message})
 
 
 @app.post("/api/pretraitement/suivant")
@@ -231,7 +238,7 @@ def decoupage():
     except NotImplementedError as e:
         ETAT.update(split="exemple", a_faire_decoupage=str(e),
                     decoupage={"exemple": True, "test_pct": test, "graine": graine})
-        return jsonify(resume() | {"a_faire": str(e)})
+        return jsonify({**resume(), "a_faire": str(e)})
     except (ValueError, KeyError) as e:
         return erreur(str(e))
     ETAT["split"] = split

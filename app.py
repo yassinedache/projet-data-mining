@@ -6,7 +6,9 @@ Tant qu'une fonction de l'équipe lève NotImplementedError, l'API renvoie un r�
 avec le champ "a_faire" : l'interface affiche alors un bandeau jaune qui dit quoi coder et où.
 """
 
-from flask import Flask, jsonify, request
+from pathlib import Path
+
+from flask import Flask, jsonify, request, send_from_directory
 
 from modeles import MODELES
 from utils import chargement, evaluation, exemples, prediction, pretraitement
@@ -14,41 +16,68 @@ from utils import chargement, evaluation, exemples, prediction, pretraitement
 app = Flask(__name__, static_folder="web", static_url_path="")
 app.json.ensure_ascii = False
 app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0   # toujours la dernière version de l'interface
+EXEMPLES = Path(__file__).parent / "data" / "exemple"
 
 ETAT = {
     "df_original": None,
-    "df": None,
+    "df": None,              # le dataset après le traitement simple (avant le découpage)
     "nom": None,
     "cible": None,
     "avertissement": None,
     "historique": [],
     "traitees": {},
-    "etape": 0,
-    "split": None,
+    "etape": 0,              # numéro de l'étape de prétraitement en cours (dans pretraitement.ETAPES)
+    "transfos": [],          # fonctions df -> df à rejouer sur une nouvelle ligne (page Prédiction)
+    "nb_transfos_simple": 0, # combien de ces fonctions viennent du traitement simple
+    "split": None,           # {"X_train", "X_test", "y_train", "y_test"} après le découpage
     "decoupage": None,
     "a_faire_decoupage": None,
     "modeles": {},
     "resultats": {},
 }
 
+NB_SIMPLE = sum(e["phase"] == "simple" for e in pretraitement.ETAPES)
+
 
 def erreur(message, code=400):
     return jsonify({"erreur": message}), code
 
 
+def split_reel():
+    return isinstance(ETAT["split"], dict)
+
+
+def donnees_affichees():
+    """Avant le découpage : tout le dataset. Après : le train (c'est lui qu'on traite)."""
+    if split_reel():
+        s = ETAT["split"]
+        return s["X_train"].assign(**{ETAT["cible"]: s["y_train"].values})
+    return ETAT["df"]
+
+
 def resume():
-    r = chargement.resume(ETAT["df"], ETAT["nom"], ETAT["cible"])
+    r = chargement.resume(donnees_affichees(), ETAT["nom"], ETAT["cible"])
+    r["vue"] = "train" if split_reel() else "tout"
     r["historique"] = ETAT["historique"]
     r["traitees"] = ETAT["traitees"]
     r["etape"] = ETAT["etape"]
     r["nb_etapes"] = len(pretraitement.ETAPES)
+    r["nb_simple"] = NB_SIMPLE
     r["decoupage"] = ETAT["decoupage"]
     r["avertissement"] = ETAT["avertissement"]
     return r
 
 
+def oublier_modeles():
+    ETAT.update(modeles={}, resultats={})
+
+
 def oublier_entrainement():
-    ETAT.update(split=None, decoupage=None, a_faire_decoupage=None, modeles={}, resultats={})
+    """Oublie le découpage, les traitements faits après lui et les modèles."""
+    ETAT.update(split=None, decoupage=None, a_faire_decoupage=None)
+    ETAT["transfos"] = ETAT["transfos"][:ETAT["nb_transfos_simple"]]
+    oublier_modeles()
 
 
 def classes_cible():
@@ -62,6 +91,12 @@ def accueil():
     return app.send_static_file("index.html")
 
 
+@app.get("/exemple/<nom>")
+def fichier_exemple(nom):
+    """Les fichiers d'exemple du TP (boutons « Utiliser le dataset d'exemple »)."""
+    return send_from_directory(EXEMPLES, nom)
+
+
 @app.post("/api/upload")
 def upload():
     fichier = request.files.get("fichier")
@@ -72,7 +107,8 @@ def upload():
     except Exception as e:
         return erreur(f"Impossible de lire le fichier : {e}")
     ETAT.update(df_original=df, df=df.copy(), nom=fichier.filename, cible=str(df.columns[-1]),
-                avertissement=avertissement, historique=[], traitees={}, etape=0)
+                avertissement=avertissement, historique=[], traitees={}, etape=0,
+                transfos=[], nb_transfos_simple=0)
     oublier_entrainement()
     return jsonify(resume())
 
@@ -89,6 +125,8 @@ def cible():
     nom = (request.get_json(silent=True) or {}).get("cible")
     if ETAT["df"] is None or nom not in ETAT["df"].columns:
         return erreur("Colonne cible inconnue.")
+    if ETAT["split"] is not None:
+        return erreur("Le découpage est déjà fait : réinitialisez le prétraitement pour changer de cible.")
     ETAT["cible"] = nom
     oublier_entrainement()
     return jsonify(resume())
@@ -97,6 +135,16 @@ def cible():
 @app.get("/api/etapes")
 def etapes():
     return jsonify([{k: v for k, v in e.items() if k != "fonction"} for e in pretraitement.ETAPES])
+
+
+def rejouer(fonction, options):
+    """Pour la page Prédiction : refait une étape du traitement simple sur une nouvelle ligne."""
+    def appliquer(df):
+        colonnes = [c for c in options["colonnes"] if c in df.columns]
+        if options["colonnes"] and not colonnes:      # ex. seule la cible était cochée : rien à faire sur la ligne
+            return df
+        return fonction(df.copy(), methode=options["methode"], colonnes=colonnes, **options["autres"])[0]
+    return appliquer
 
 
 @app.post("/api/pretraitement")
@@ -111,20 +159,49 @@ def appliquer_etape():
         return erreur("Faites les étapes du prétraitement dans l'ordre.")
     etape = pretraitement.ETAPES[numero]
     fonction = getattr(pretraitement, etape["fonction"])
+    options = {"methode": corps.get("methode"), "colonnes": corps.get("colonnes") or [],
+               "autres": corps.get("options") or {}}
+    appliquer = None
     try:
-        df, message = fonction(ETAT["df"].copy(), methode=corps.get("methode"),
-                               colonnes=corps.get("colonnes") or [], **(corps.get("options") or {}))
+        if etape["phase"] == "simple":
+            df, message = fonction(ETAT["df"].copy(), methode=options["methode"], colonnes=options["colonnes"],
+                                   **options["autres"])
+        else:
+            if ETAT["split"] is None:
+                return erreur("Faites d'abord le découpage train / test.")
+            if not split_reel():
+                raise NotImplementedError(ETAT["a_faire_decoupage"])
+            s = ETAT["split"]
+            X_train, X_test, appliquer, message = fonction(
+                s["X_train"].copy(), s["X_test"].copy(), methode=options["methode"],
+                colonnes=options["colonnes"], y_train=s["y_train"], y_test=s["y_test"], **options["autres"])
     except NotImplementedError as e:
         return jsonify(resume() | {"a_faire": str(e)})
     except (ValueError, KeyError, TypeError) as e:
         return erreur(str(e))
-    ETAT["df"] = df
-    if ETAT["cible"] not in df.columns:
-        ETAT["cible"] = str(df.columns[-1])
+
+    if etape["phase"] == "simple":
+        ETAT["df"] = df
+        if ETAT["cible"] not in df.columns:
+            ETAT["cible"] = str(df.columns[-1])
+        if etape["id"] != "doublons":
+            ETAT["transfos"].append(rejouer(fonction, options))
+        ETAT["nb_transfos_simple"] = len(ETAT["transfos"])
+        oublier_entrainement()
+    else:
+        s = ETAT["split"]
+        s["X_train"], s["X_test"] = X_train, X_test
+        if len(s["y_train"]) != len(X_train):          # des lignes du train ont été supprimées
+            s["y_train"] = s["y_train"].loc[X_train.index]
+        if len(s["y_test"]) != len(X_test):            # des lignes du test ont été supprimées
+            s["y_test"] = s["y_test"].loc[X_test.index]
+        ETAT["decoupage"].update(train=len(X_train), test=len(X_test))
+        if appliquer is not None:
+            ETAT["transfos"].append(appliquer)
+        oublier_modeles()
     ETAT["historique"].append(f"{etape['titre']} : {message}")
     deja = ETAT["traitees"].setdefault(etape["id"], [])
-    deja.extend(c for c in (corps.get("colonnes") or []) if c not in deja)
-    oublier_entrainement()
+    deja.extend(c for c in options["colonnes"] if c not in deja)
     return jsonify(resume() | {"message": message})
 
 
@@ -133,6 +210,8 @@ def etape_suivante():
     """Passe à l'étape suivante du prétraitement (après l'avoir faite, ou pour la sauter)."""
     if ETAT["df"] is None:
         return erreur("Importez d'abord un fichier.")
+    if ETAT["etape"] >= NB_SIMPLE and ETAT["split"] is None:
+        return erreur("Faites d'abord le découpage train / test.")
     ETAT["etape"] = min(ETAT["etape"] + 1, len(pretraitement.ETAPES))
     return jsonify(resume())
 
@@ -141,8 +220,8 @@ def etape_suivante():
 def decoupage():
     if ETAT["df"] is None:
         return erreur("Importez d'abord un fichier.")
-    if ETAT["etape"] < len(pretraitement.ETAPES):
-        return erreur("Terminez d'abord les étapes du prétraitement (ou passez-les).")
+    if ETAT["etape"] != NB_SIMPLE:
+        return erreur("Le découpage se fait juste après le traitement simple.")
     corps = request.get_json(silent=True) or {}
     test = int(corps.get("test", 30))
     graine = int(corps.get("graine", 42))
@@ -167,7 +246,8 @@ def reinitialiser():
         return erreur("Importez d'abord un fichier.")
     colonnes = ETAT["df_original"].columns
     cible = ETAT["cible"] if ETAT["cible"] in colonnes else str(colonnes[-1])
-    ETAT.update(df=ETAT["df_original"].copy(), historique=[], traitees={}, etape=0, cible=cible)
+    ETAT.update(df=ETAT["df_original"].copy(), historique=[], traitees={}, etape=0, cible=cible,
+                transfos=[], nb_transfos_simple=0)
     oublier_entrainement()
     return jsonify(resume())
 
@@ -227,15 +307,8 @@ def resultats():
 
 
 def champs_prediction():
-    """Les colonnes à saisir pour prédire : celles du fichier d'origine, sans la cible ni les colonnes supprimées."""
-    df, original = ETAT["df"], ETAT["df_original"]
-    supprimees = [c for c in original.columns
-                  if c not in df.columns and not any(str(d).startswith(f"{c}_") for d in df.columns)]
-    return chargement.champs_formulaire(original.drop(columns=supprimees), ETAT["cible"])
-
-
-def transfo_actuel():
-    return ETAT["split"].get("transfo") if isinstance(ETAT["split"], dict) else None
+    """Les colonnes à saisir pour prédire : celles du dataset après le traitement simple, sans la cible."""
+    return chargement.champs_formulaire(ETAT["df"], ETAT["cible"])
 
 
 @app.get("/api/formulaire")
@@ -259,7 +332,7 @@ def predire():
     try:
         if resultat.get("exemple"):
             raise NotImplementedError(resultat.get("a_faire"))
-        sortie = prediction.predire(ETAT["modeles"][identifiant], transfo_actuel(), valeurs)
+        sortie = prediction.predire(ETAT["modeles"][identifiant], ETAT["transfos"], valeurs)
     except NotImplementedError as e:
         sortie = exemples.prediction(classes_cible())
         sortie["exemple"] = True
@@ -295,8 +368,8 @@ def predire_fichier():
     try:
         if resultat.get("exemple"):
             raise NotImplementedError(resultat.get("a_faire"))
-        modele, transfo = ETAT["modeles"][identifiant], transfo_actuel()
-        sorties = [prediction.predire(modele, transfo, v) for v in lignes]
+        modele = ETAT["modeles"][identifiant]
+        sorties = [prediction.predire(modele, ETAT["transfos"], v) for v in lignes]
     except NotImplementedError as e:
         sorties = exemples.predictions(classes_cible(), len(lignes))
         a_faire = str(e)

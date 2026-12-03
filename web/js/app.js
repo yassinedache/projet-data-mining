@@ -104,12 +104,16 @@
   function compter(el, valeur, format) {
     if (calme || valeur === null || valeur === undefined) { el.textContent = format(valeur); return; }
     const t0 = performance.now(), d = 900;
+    let fini = false;
     const tic = (t) => {
-      const x = Math.min(1, (t - t0) / d), e = 1 - (1 - x) ** 3;
+      if (fini) return;
+      const x = Math.min(1, Math.max(0, (t - t0) / d)), e = 1 - (1 - x) ** 3;
       el.textContent = format(valeur * e);
       if (x < 1) requestAnimationFrame(tic);
     };
     requestAnimationFrame(tic);
+    // Sécurité : si l'onglet est en arrière-plan, l'animation ne tourne pas ; on affiche la vraie valeur.
+    setTimeout(() => { fini = true; el.textContent = format(valeur); }, d + 150);
   }
 
   function chart(id, config) {
@@ -150,7 +154,8 @@
       bloque: () => (!S.donnees ? "Importez d'abord un fichier."
         : S.donnees.classes && S.donnees.classes.nombre > 20 ? "Choisissez une classe cible catégorielle." : "") },
     pretraitement: { prec: "donnees", suiv: "classification",
-      bloque: () => (S.donnees && S.donnees.decoupage ? "" : "Faites d'abord le découpage train/test.") },
+      bloque: () => (!S.donnees || !S.donnees.decoupage ? "Faites d'abord le découpage train / test."
+        : (S.donnees.etape ?? 0) < (S.donnees.nb_etapes ?? S.etapes.length) ? "Terminez les étapes après le découpage (ou passez-les)." : "") },
     classification: { prec: "pretraitement", suiv: "evaluation", bloque: () => (nbModeles() ? "" : "Entraînez au moins un modèle.") },
     evaluation: { prec: "classification", suiv: "prediction", bloque: () => (nbModeles() ? "" : "Entraînez au moins un modèle.") },
     prediction: { prec: "evaluation", suiv: null, bloque: () => "" },
@@ -203,10 +208,13 @@
     $("#warnBox").innerHTML = d && d.avertissement ? `<div class="todo">${icInfo}<p>${esc(d.avertissement)}</p></div>` : "";
     if (!d) return;
     $("#fileName").textContent = d.nom;
-    $("#fileMeta").textContent = `${nb(d.lignes)} lignes · ${nb(d.colonnes)} colonnes · cible : ${d.cible}`;
+    $("#fileMeta").textContent = `${nb(d.lignes)} lignes · ${nb(d.colonnes)} colonnes · cible : ${d.cible}` +
+      (d.vue === "train" ? " · après le découpage, ces visualisations montrent le train" : "");
     $("#kpisDonnees").innerHTML = kpis(d);
 
     $("#cibleSelect").innerHTML = d.attributs.map((a) => `<option ${a.nom === d.cible ? "selected" : ""}>${esc(a.nom)}</option>`).join("");
+    $("#cibleSelect").disabled = !!d.decoupage;
+    $("#cibleSelect").title = d.decoupage ? "Réinitialisez le prétraitement pour changer de cible." : "";
     const cl = d.classes;
     $("#classesCible").innerHTML = !cl ? "" : cl.nombre > 20
       ? `<div class="todo">${icInfo}<p>Cette colonne a <b>${nb(cl.nombre)}</b> valeurs différentes : ce n'est pas une bonne classe cible. Choisissez une colonne catégorielle.</p></div>`
@@ -214,36 +222,89 @@
         (cl.nombre > cl.labels.length ? `<span class="chip">+ ${cl.nombre - cl.labels.length} autres</span>` : "") +
         ((d.attributs.find((a) => a.nom === d.cible) || {}).casse
           ? `<div class="todo">${icInfo}<p>Certaines classes sont la même valeur écrite autrement (majuscules, espaces). ` +
-            `Corrigez-les dans <a href="#/pretraitement">Prétraitement › Corriger les catégories</a>.</p></div>` : "");
+            `Corrigez-les dans <a href="#/pretraitement">Prétraitement › Standardiser les valeurs catégorielles</a>.</p></div>` : "");
 
+    // 1. Les 10 premières lignes
     const numCols = d.apercu.colonnes.map((c, i) => (d.attributs[i] && d.attributs[i].type === "numérique" ? i : -1)).filter((i) => i >= 0);
-    $("#apercuTable").innerHTML = tableau(d.apercu.colonnes, d.apercu.lignes, numCols);
+    $("#apercuTable").innerHTML = tableau(d.apercu.colonnes, d.apercu.lignes.slice(0, 10), numCols);
 
-    $("#attributsTable").innerHTML = "<thead><tr><th>Attribut</th><th>Type</th><th>dtype</th><th class='num'>Manquantes</th><th class='num'>Valeurs distinctes</th></tr></thead><tbody>" +
-      d.attributs.map((a) => `<tr class="${a.nom === d.cible ? "hl" : ""}"><td>${esc(a.nom)}${a.nom === d.cible ? ' <span class="owner">cible</span>' : ""}</td>` +
+    // 2. Types, doublons et valeurs manquantes par colonne
+    const alerte = (n) => (n ? ` class="num alerte"` : ' class="num"');
+    $("#attributsTable").innerHTML = "<thead><tr><th>Attribut</th><th>Type</th><th>dtype</th><th class='num'>Doublons</th>" +
+      "<th class='num'>Valeurs manquantes</th><th class='num'>Valeurs uniques</th></tr></thead><tbody>" +
+      d.attributs.map((a) => `<tr class="${a.nom === d.cible ? "hl" : ""}"><td>${esc(a.nom)}${a.nom === d.cible ? ' <span class="owner">cible</span>' : ""}` +
+        `${a.num_texte ? ' <span class="tag warn">nombres en texte</span>' : ""}</td>` +
         `<td class="${a.type === "numérique" ? "type-num" : "type-cat"}">${a.type}</td><td>${esc(a.dtype)}</td>` +
-        `<td class="num">${nb(a.manquantes)}</td><td class="num">${nb(a.uniques)}</td></tr>`).join("") + "</tbody>";
+        `<td class="num">${nb(a.repetees ?? 0)}</td><td${alerte(a.manquantes)}>${nb(a.manquantes)}</td><td class="num">${nb(a.uniques)}</td></tr>`).join("") + "</tbody>";
 
-    $("#statsTable").innerHTML = d.stats.length
-      ? tableau(["Attribut", "Min", "Q1", "Médiane", "Q3", "Max", "Moyenne", "Écart-type"],
-        d.stats.map((s) => [s.nom, s.min, s.q1, s.mediane, s.q3, s.max, s.moyenne, s.ecart_type]), [1, 2, 3, 4, 5, 6, 7])
-      : "<tbody><tr><td class='na'>Aucun attribut numérique.</td></tr></tbody>";
+    // 3 et 4. Distributions numériques et catégorielles
+    remplirChoix("#distNum", d.attributs.filter((a) => a.type === "numérique").map((a) => a.nom));
+    remplirChoix("#distCat", d.attributs.filter((a) => a.type !== "numérique").map((a) => a.nom));
+    renderDistribution("num");
+    renderDistribution("cat");
 
-    const choix = $("#distSelect").value;
-    $("#distSelect").innerHTML = d.attributs.map((a) => `<option>${esc(a.nom)}</option>`).join("");
-    if (choix && d.distributions[choix]) $("#distSelect").value = choix;
-    renderDistribution();
+    // 5. Distribution des valeurs uniques
+    chart("uniquesChart", {
+      type: "bar",
+      data: { labels: d.attributs.map((a) => a.nom),
+              datasets: [{ label: "Valeurs uniques", data: d.attributs.map((a) => a.uniques), borderRadius: 6,
+                           backgroundColor: d.attributs.map((a) => (a.type === "numérique" ? BLEU : ORANGE)) }] },
+      options: { plugins: { legend: { display: false }, tooltip: { callbacks: { afterLabel: (c) => d.attributs[c.dataIndex].type } } },
+                 scales: { y: { beginAtZero: true, title: { display: true, text: "Valeurs uniques" } } } },
+    });
+
+    // 6. Corrélation, 7. Boxplots
     renderCorrelation(d.correlation);
+    renderBoxplots(d.stats);
+    $("#statsTable").innerHTML = d.stats.length
+      ? tableau(["Attribut", "Min", "Q1", "Médiane", "Q3", "Max", "Moyenne", "Écart-type", "Valeurs aberrantes"],
+        d.stats.map((s) => [s.nom, s.min, s.q1, s.mediane, s.q3, s.max, s.moyenne, s.ecart_type, s.aberrantes]), [1, 2, 3, 4, 5, 6, 7, 8])
+      : "<tbody><tr><td class='na'>Aucun attribut numérique.</td></tr></tbody>";
   }
 
-  function renderDistribution() {
-    const d = S.donnees, nom = $("#distSelect").value, dist = d && d.distributions[nom];
-    if (!dist) return;
-    chart("distChart", {
+  function remplirChoix(sel, noms) {
+    const el = $(sel), avant = el.value;
+    el.innerHTML = noms.length ? noms.map((n) => `<option>${esc(n)}</option>`).join("") : "<option value=''>Aucun</option>";
+    el.disabled = !noms.length;
+    if (noms.includes(avant)) el.value = avant;
+  }
+
+  function renderDistribution(genre) {
+    const d = S.donnees, nom = $(genre === "num" ? "#distNum" : "#distCat").value, dist = d && d.distributions[nom];
+    const id = genre === "num" ? "distNumChart" : "distCatChart";
+    if (!dist) { if (S.charts[id]) { S.charts[id].destroy(); delete S.charts[id]; } return; }
+    chart(id, {
       type: "bar",
-      data: { labels: dist.labels, datasets: [{ label: nom, data: dist.valeurs, backgroundColor: nom === d.cible ? VERT : BLEU, borderRadius: 6 }] },
+      data: { labels: dist.labels, datasets: [{ label: nom, data: dist.valeurs, borderRadius: 6,
+                                                backgroundColor: nom === d.cible ? VERT : genre === "num" ? BLEU : ORANGE }] },
       options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, title: { display: true, text: "Effectif" } } } },
     });
+  }
+
+  /* Une petite boîte à moustaches par attribut numérique, chacune à sa propre échelle. */
+  function renderBoxplots(stats) {
+    if (!stats.length) { $("#boxplots").innerHTML = '<p class="hint">Aucun attribut numérique.</p>'; return; }
+    const L = 320, H = 46, m = 10;
+    $("#boxplots").innerHTML = stats.map((s, k) => {
+      const vals = [s.min, s.max, ...(s.points || [])].filter((v) => v !== null);
+      const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+      const x = (v) => m + ((v - lo) / span) * (L - 2 * m);
+      const y = H / 2;
+      const pts = (s.points || []).map((v) => `<circle cx="${x(v).toFixed(1)}" cy="${y}" r="3" class="bp-out"/>`).join("");
+      return `<figure class="boxplot apparait" style="animation-delay:${k * 50}ms">
+        <figcaption><b>${esc(s.nom)}</b><span>${s.aberrantes ? `${nb(s.aberrantes)} aberrante${s.aberrantes > 1 ? "s" : ""}` : "aucune aberrante"}</span></figcaption>
+        <svg viewBox="0 0 ${L} ${H + 16}" role="img" aria-label="Boxplot de ${esc(s.nom)} : médiane ${nb(s.mediane)}">
+          <line x1="${x(s.moustache_bas)}" x2="${x(s.q1)}" y1="${y}" y2="${y}" class="bp-line"/>
+          <line x1="${x(s.q3)}" x2="${x(s.moustache_haut)}" y1="${y}" y2="${y}" class="bp-line"/>
+          <line x1="${x(s.moustache_bas)}" x2="${x(s.moustache_bas)}" y1="${y - 8}" y2="${y + 8}" class="bp-line"/>
+          <line x1="${x(s.moustache_haut)}" x2="${x(s.moustache_haut)}" y1="${y - 8}" y2="${y + 8}" class="bp-line"/>
+          <rect x="${x(s.q1)}" y="${y - 13}" width="${Math.max(1.5, x(s.q3) - x(s.q1))}" height="26" rx="3" class="bp-box"/>
+          <line x1="${x(s.mediane)}" x2="${x(s.mediane)}" y1="${y - 13}" y2="${y + 13}" class="bp-med"/>
+          ${pts}
+          <text x="${m}" y="${H + 13}" class="bp-axe">${nb(lo)}</text>
+          <text x="${L - m}" y="${H + 13}" class="bp-axe" text-anchor="end">${nb(hi)}</text>
+        </svg></figure>`;
+    }).join("");
   }
 
   function renderCorrelation(c) {
@@ -302,30 +363,37 @@
       type === "toutes" || (type === "numeriques" && a.type === "numérique") || (type === "categorielles" && a.type === "catégoriel")));
   }
 
+  /* Numéro affiché : 1 à 4 pour le traitement simple, 5 pour le découpage, puis 6, 7… */
+  const nbSimple = () => (S.donnees && S.donnees.nb_simple) ?? S.etapes.filter((e) => e.phase === "simple").length;
+  const numeroAffiche = (i) => (i < nbSimple() ? i + 1 : i + 2);
+
   function carteEtape(e, i) {
-    const d = S.donnees, courant = d.etape ?? 0;
-    const etat = i < courant ? "faite" : i === courant ? "active" : "verrou";
+    const d = S.donnees, courant = d.etape ?? 0, apres = e.phase === "apres";
+    const etat = apres && !d.decoupage ? "verrou" : i < courant ? "faite" : i === courant ? "active" : "verrou";
     const faits = d.historique.filter((h) => h.startsWith(`${e.titre} :`)).map((h) => h.slice(e.titre.length + 3));
-    const tete = `<div class="etape-head"><div class="etape-titre"><span class="step-num">${etat === "faite" ? "✓" : i + 1}</span><h2>${esc(e.titre)}</h2></div>
+    const tete = `<div class="etape-head"><div class="etape-titre"><span class="step-num">${etat === "faite" ? "✓" : numeroAffiche(i)}</span><h2>${esc(e.titre)}</h2></div>
       <div class="row"><span class="tag">${esc(e.tp)}</span><span class="owner">${esc(e.responsable)}</span></div></div>`;
     if (etat === "faite") {
       return `<div class="card etape faite" data-etape="${e.id}">${tete}<p class="etape-resume">${faits.length ? faits.map(esc).join(" · ") : "Étape passée"}</p></div>`;
     }
     if (etat === "verrou") {
-      return `<div class="card etape verrou" data-etape="${e.id}">${tete}<p class="etape-resume">Disponible après l'étape ${i}.</p></div>`;
+      const quand = apres && !d.decoupage ? "Disponible après le découpage train / test." : `Disponible après l'étape ${numeroAffiche(i - 1)}.`;
+      return `<div class="card etape verrou" data-etape="${e.id}">${tete}<p class="etape-resume">${quand}</p></div>`;
     }
     const deja = ((d.traitees || {})[e.id] || []).filter((c) => d.attributs.some((a) => a.nom === c));
     const cols = e.colonnes ? colonnesPour(e.colonnes, e.avec_cible).filter((a) => !deja.includes(a.nom)) : [];
     const finie = e.colonnes && !cols.length && deja.length;
     const methodes = e.methodes
       ? `<label class="field"><span>Méthode</span><select data-role="methode">${e.methodes.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("")}</select></label>` : "";
+    const marque = (a) => (!e.compteur || !a[e.compteur] ? "" : ` <small>(${e.badge ? esc(e.badge) : nb(a[e.compteur])})</small>`);
     const picks = e.colonnes
       ? `<div><div class="picks-head"><span>Colonnes (${cols.length})</span><button type="button" class="linkbtn" data-role="tout">Tout cocher</button></div>` +
-        (cols.length ? `<div class="picks">${cols.map((a) => `<label class="pick"><input type="checkbox" value="${esc(a.nom)}" data-type="${a.type === "numérique" ? "num" : "cat"}" data-manquantes="${a.manquantes}" data-casse="${a.casse || 0}"><span>${esc(a.nom)}${a.nom === d.cible ? " (cible)" : ""}${e.compteur && a[e.compteur] ? ` <small>(${a[e.compteur]})</small>` : ""}</span></label>`).join("")}</div>`
+        (cols.length ? `<div class="picks">${cols.map((a) => `<label class="pick"><input type="checkbox" value="${esc(a.nom)}" data-type="${a.type === "numérique" ? "num" : "cat"}" data-manquantes="${a.manquantes}" data-casse="${a.casse || 0}" data-num_texte="${a.num_texte || 0}"><span>${esc(a.nom)}${a.nom === d.cible ? " (cible)" : ""}${marque(a)}</span></label>`).join("")}</div>`
           : `<p class="hint">${finie ? "Toutes les colonnes ont déjà été traitées." : "Aucune colonne de ce type."}</p>`) +
         (deja.length ? `<p class="hint deja">Déjà traité : ${deja.map(esc).join(", ")}</p>` : "") + "</div>" : "";
-    const derniere = i === S.etapes.length - 1;
-    const suivant = derniere ? "Terminer le prétraitement →" : faits.length ? "Étape suivante →" : "Passer cette étape →";
+    const derniereSimple = i === nbSimple() - 1, derniere = i === S.etapes.length - 1;
+    const suivant = derniereSimple ? "Terminer le traitement simple →" : derniere ? "Terminer le prétraitement →"
+      : faits.length ? "Étape suivante →" : "Passer cette étape →";
     return `<div class="card etape active" data-etape="${e.id}">${tete}
       <p class="etape-aide">${esc(e.aide || "")}</p>
       <div class="etape-body">${methodes}${picks}
@@ -341,26 +409,30 @@
     $("#preVide").innerHTML = d ? "" : vide("Aucun dataset pour l'instant.", "#/donnees", "Importer un fichier");
     $("#preContenu").hidden = !d;
     if (!d) return;
-    $("#preSub").textContent = `Dataset : ${d.nom} · ${nb(d.lignes)} lignes × ${nb(d.colonnes)} colonnes · cible : ${d.cible}`;
+    const train = d.vue === "train";
+    $("#preSub").textContent = `${train ? "Train" : "Dataset"} : ${d.nom} · ${nb(d.lignes)} lignes × ${nb(d.colonnes)} colonnes · cible : ${d.cible}`;
     $("#kpisPre").innerHTML = kpis(d);
-    $("#etapes").innerHTML = S.etapes.map(carteEtape).join("");
-    $$("#etapes [data-etape]").forEach(selectionAuto);
+    const cartes = S.etapes.map((e, i) => [e, carteEtape(e, i)]);
+    $("#etapesSimple").innerHTML = cartes.filter(([e]) => e.phase === "simple").map(([, h]) => h).join("");
+    $("#etapesApres").innerHTML = cartes.filter(([e]) => e.phase === "apres").map(([, h]) => h).join("");
+    $$("#preContenu .etapes-liste [data-etape]").forEach(selectionAuto);
     Object.entries(messages).forEach(([id, html]) => { const c = $(`[data-etape="${id}"] [data-role="message"]`); if (c) c.innerHTML = html; });
 
     const numCols = d.apercu.colonnes.map((c, i) => (d.attributs[i] && d.attributs[i].type === "numérique" ? i : -1)).filter((i) => i >= 0);
+    $("#apercuPreTitre").textContent = train ? "Données d'entraînement après prétraitement (10 premières lignes)" : "Données après prétraitement (10 premières lignes)";
     $("#apercuPre").innerHTML = tableau(d.apercu.colonnes, d.apercu.lignes, numCols);
 
-    const pret = (d.etape ?? 0) >= (d.nb_etapes ?? S.etapes.length);
-    const carte = $("#decoupageCard"), dec = d.decoupage;
+    const pret = (d.etape ?? 0) >= nbSimple(), dec = d.decoupage, carte = $("#decoupageCard");
+    const actif = pret && (d.etape ?? 0) === nbSimple() && !dec;
     carte.classList.toggle("verrou", !pret);
-    carte.classList.toggle("active", pret && !dec);
+    carte.classList.toggle("active", actif);
     carte.classList.toggle("faite", !!dec);
-    $("#decoupageNum").textContent = dec ? "✓" : S.etapes.length + 1;
-    $("#decoupageCorps").hidden = !pret;
-    $("#decouperBtn").disabled = !pret;
-    $("#decoupageInfo").innerHTML = !pret ? `<p class="etape-resume">Disponible après les ${S.etapes.length} étapes du prétraitement.</p>`
-      : !dec ? '<p class="hint">Le découpage est nécessaire avant d\'entraîner un modèle.</p>'
-        : dec.exemple ? aFaire("utils/pretraitement.py → decouper() — Akram", false, "Vous pouvez quand même tester la page Classification avec des résultats d'exemple.")
+    $("#decoupageNum").textContent = dec ? "✓" : nbSimple() + 1;
+    $("#decoupageCorps").hidden = !actif;
+    $("#decouperBtn").disabled = !actif;
+    $("#decoupageInfo").innerHTML = !pret ? `<p class="etape-resume">Disponible après les ${nbSimple()} étapes du traitement simple.</p>`
+      : !dec ? ""
+        : dec.exemple ? aFaire("utils/pretraitement.py → decouper() — Akram", false, "Vous pouvez quand même tester la suite avec des résultats d'exemple.")
           : `<div class="ok apparait">Train : <b>${nb(dec.train)}</b> lignes · Test : <b>${nb(dec.test)}</b> lignes (${dec.test_pct} %, graine ${dec.graine})</div>`;
 
     $("#historique").innerHTML = d.historique.length
@@ -403,7 +475,7 @@
       const d = await avecChargement($('[data-role="suivant"]', carte), "…", api("/api/pretraitement/suivant", { method: "POST" }), 300);
       nouvellesDonnees(d);
       renderPretraitement();
-      const prochaine = $("#etapes .etape.active") || $("#decoupageCard");
+      const prochaine = $("#preContenu .etape.active") || $("#decoupageCard");
       prochaine.classList.add("apparait");
       prochaine.scrollIntoView({ behavior: "smooth", block: "center" });
     } catch (e) { toast(e.message, true); }
@@ -416,7 +488,8 @@
       nouvellesDonnees(d);
       renderPretraitement();
       if (!d.a_faire) toast("Découpage fait.");
-      $("#historique").closest(".card").scrollIntoView({ behavior: "smooth", block: "center" });
+      const suite = $("#etapesApres .etape.active");
+      if (suite) { suite.classList.add("apparait"); suite.scrollIntoView({ behavior: "smooth", block: "center" }); }
     } catch (e) { toast(e.message, true); }
   }
 
@@ -710,9 +783,10 @@
     drop.addEventListener("drop", (e) => envoyerFichier(e.dataTransfer.files[0]));
     $("#fileChange").addEventListener("click", () => $("#file").click());
     $("#cibleSelect").addEventListener("change", changerCible);
-    $("#distSelect").addEventListener("change", renderDistribution);
+    $("#distNum").addEventListener("change", () => renderDistribution("num"));
+    $("#distCat").addEventListener("change", () => renderDistribution("cat"));
 
-    $("#etapes").addEventListener("click", (e) => {
+    $("#preContenu").addEventListener("click", (e) => {
       const carte = e.target.closest("[data-etape]");
       if (!carte) return;
       if (e.target.closest('[data-role="appliquer"]')) appliquerEtape(carte);
@@ -722,7 +796,7 @@
         cases.forEach((c) => { c.checked = !toutes; });
       }
     });
-    $("#etapes").addEventListener("change", (e) => {
+    $("#preContenu").addEventListener("change", (e) => {
       if (e.target.matches('[data-role="methode"]')) selectionAuto(e.target.closest("[data-etape]"));
     });
     $("#testPct").addEventListener("input", (e) => { $("#testOut").textContent = e.target.value + " %"; });
@@ -740,6 +814,22 @@
     });
     $("#trainBtn").addEventListener("click", entrainer);
     $("#predBtn").addEventListener("click", predire);
+    // Boutons « fichier d'exemple » : la vraie appli les télécharge depuis data/exemple/ (la démo statique a les siens).
+    const exemple = (bouton, nom, input) => {
+      if (!$(bouton) || window.DEMO_CSV) return;
+      $(bouton).addEventListener("click", async () => {
+        try {
+          const r = await fetch(`exemple/${nom}`);
+          if (!r.ok) throw new Error("Fichier d'exemple introuvable dans data/exemple/.");
+          const dt = new DataTransfer();
+          dt.items.add(new File([await r.blob()], nom, { type: "text/csv" }));
+          $(input).files = dt.files;
+          $(input).dispatchEvent(new Event("change"));
+        } catch (e) { toast(e.message, true); }
+      });
+    };
+    exemple("#demoBtn", "housing_data2.csv", "#file");
+    exemple("#demoPredBtn", "maisons_a_predire.csv", "#predFile");
     $("#predSwitch").addEventListener("click", () => modePrediction(S.predMode === "ligne" ? "fichier" : "ligne"));
     modePrediction("ligne");
     const predDrop = $("#predDrop");

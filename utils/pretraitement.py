@@ -1,32 +1,62 @@
-"""Prétraitement (techniques du TP1) et découpage train/test.
+"""Prétraitement (techniques du TP1) et découpage train/test, dans l'ordre donné par la prof.
 
-Partie A : Yacine — supprimer_colonnes, uniformiser_categories, traiter_manquantes, supprimer_doublons.
-Partie B : Akram — traiter_outliers, normaliser, encoder, decouper.
+L'ORDRE de la liste ETAPES est l'ordre imposé dans l'interface. Il y a deux phases :
 
-L'ORDRE de la liste ETAPES est l'ordre imposé dans l'interface : une étape se débloque
-quand la précédente est faite (ou passée), puis vient le découpage train/test.
+1. "simple" : traitement simple, SANS FUITE (on peut le faire sur tout le dataset, car il
+   n'apprend rien des données) : types, attributs non significatifs, doublons, catégories.
+   Signature : fonction(df, methode=None, colonnes=(), **options) -> (nouveau_df, message)
 
-Chaque fonction d'étape reçoit une COPIE du DataFrame et renvoie (nouveau_df, message).
+2. Découpage train / test : decouper().
+
+3. "apres" : traitements qui APPRENNENT quelque chose (moyenne, médiane, bornes IQR, min/max,
+   catégories de l'encodeur...). Pour éviter la fuite de données, on apprend sur le TRAIN
+   seulement, puis on applique la même chose au TEST.
+   Signature : fonction(X_train, X_test, methode=None, colonnes=(), **options)
+               -> (X_train, X_test, appliquer, message)
+   "appliquer" est une fonction appliquer(df) -> df qui refait la même transformation
+   (avec ce qui a été appris sur le train) : elle sert pour la page Prédiction.
+   Si on supprime des lignes du train, garder l'index pandas : app.py réaligne y_train.
+
+Partie A : Yacine — corriger_types, supprimer_colonnes, supprimer_doublons, uniformiser_categories,
+                     traiter_manquantes, supprimer_doublons_apres.
+Partie B : Akram — decouper, traiter_outliers, normaliser, encoder.
+
 Le message s'affiche dans l'historique, par exemple : "3 doublons supprimés".
-Les options (methode, colonnes) viennent de la carte de l'étape dans l'interface.
-Pour ajouter une méthode dans la liste déroulante, il suffit de l'ajouter dans ETAPES.
 "selection" dit à l'interface quelles colonnes cocher automatiquement pour chaque méthode :
-"types" limite les colonnes possibles, "cocher" coche celles qui ont des valeurs manquantes
-("manquantes") ou des catégories écrites de deux façons ("casse").
+"types" limite les colonnes possibles, "cocher" coche celles qui ont un problème
+("manquantes", "casse" = catégories écrites de deux façons, "num_texte" = nombres stockés en texte).
 """
 
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import MinMaxScaler, StandardScaler
+
 ETAPES = [
-    {"id": "colonnes", "titre": "Supprimer des colonnes", "tp": "TP1 Q1, Q3", "responsable": "Yacine",
-     "fonction": "supprimer_colonnes", "methodes": None, "colonnes": "toutes",
-     "aide": "Par exemple un index enregistré par erreur ou une colonne redondante."},
-    {"id": "categories", "titre": "Corriger les catégories", "tp": "TP1 Q5", "responsable": "Yacine",
-     "fonction": "uniformiser_categories", "colonnes": "categorielles", "avec_cible": True, "compteur": "casse",
+    # ---------------------------------------------------- 1. Traitement simple (sans fuite)
+    {"id": "types", "phase": "simple", "titre": "Corriger les types", "tp": "TP1 Q2", "responsable": "Yacine",
+     "fonction": "corriger_types", "colonnes": "categorielles", "compteur": "num_texte", "badge": "nombres en texte",
+     "methodes": [["numerique", "Convertir en nombre (ex. \"7420\" → 7420)"]],
+     "selection": {"numerique": {"cocher": "num_texte"}},
+     "aide": "Les colonnes qui contiennent des nombres enregistrés comme du texte sont cochées."},
+    {"id": "colonnes", "phase": "simple", "titre": "Supprimer les attributs non significatifs", "tp": "TP1 Q1, Q3",
+     "responsable": "Yacine", "fonction": "supprimer_colonnes", "methodes": None, "colonnes": "toutes",
+     "aide": "Attributs numériques ou catégoriels inutiles : index enregistré par erreur, identifiant, "
+             "colonne redondante…"},
+    {"id": "doublons", "phase": "simple", "titre": "Supprimer les doublons", "tp": "TP1 Q4, Q7",
+     "responsable": "Yacine", "fonction": "supprimer_doublons", "methodes": None, "colonnes": None,
+     "aide": "Supprime les lignes identiques et garde la première."},
+    {"id": "categories", "phase": "simple", "titre": "Standardiser les valeurs catégorielles", "tp": "TP1 Q5",
+     "responsable": "Yacine", "fonction": "uniformiser_categories", "colonnes": "categorielles",
+     "avec_cible": True, "compteur": "casse",
      "methodes": [["minuscules", "Tout en minuscules (FUrnished → furnished)"],
                   ["capitale", "Majuscule au début (furnished → Furnished)"]],
      "selection": {"minuscules": {"cocher": "casse"}, "capitale": {"cocher": "casse"}},
-     "aide": "Fusionne les valeurs écrites différemment (majuscules, espaces). "
-             "Les colonnes concernées sont cochées, la classe cible comprise."},
-    {"id": "manquantes", "titre": "Valeurs manquantes", "tp": "TP1 Q6", "responsable": "Yacine",
+     "aide": "Regarde la distribution des valeurs uniques et fusionne celles écrites différemment "
+             "(majuscules, espaces). La classe cible est comprise."},
+
+    # ---------------------------------------------------- 3. Après le découpage (appris sur le train)
+    {"id": "manquantes", "phase": "apres", "titre": "Valeurs manquantes", "tp": "TP1 Q6", "responsable": "Yacine",
      "fonction": "traiter_manquantes", "colonnes": "toutes", "compteur": "manquantes",
      "methodes": [["auto", "Automatique : médiane (numériques) + mode (catégoriels)"],
                   ["supprimer", "Supprimer les lignes"], ["moyenne", "Remplacer par la moyenne"],
@@ -36,63 +66,265 @@ ETAPES = [
                    "moyenne": {"cocher": "manquantes", "types": "numeriques"},
                    "mediane": {"cocher": "manquantes", "types": "numeriques"},
                    "mode": {"cocher": "manquantes", "types": "categorielles"}},
-     "aide": "Les colonnes avec des valeurs manquantes sont cochées selon la méthode. "
-             "Moyenne et médiane pour les attributs numériques, mode pour les catégoriels."},
-    {"id": "doublons", "titre": "Doublons", "tp": "TP1 Q4, Q7", "responsable": "Yacine",
-     "fonction": "supprimer_doublons", "methodes": None, "colonnes": None,
-     "aide": "Supprime les lignes identiques et garde la première."},
-    {"id": "outliers", "titre": "Valeurs aberrantes (IQR)", "tp": "TP1 Q8", "responsable": "Akram",
+     "aide": "Moyenne, médiane et mode sont calculés sur le train puis appliqués au test (comme au TP2)."},
+    {"id": "doublons_apres", "phase": "apres", "titre": "Supprimer les doublons après le remplacement",
+     "tp": "TP1 Q7", "responsable": "Yacine", "fonction": "supprimer_doublons_apres", "methodes": None, "colonnes": None,
+     "aide": "Après le remplacement par la médiane et le mode, des lignes peuvent devenir identiques : "
+             "on les cherche à nouveau dans le train (attributs + classe) et on les supprime."},
+    {"id": "outliers", "phase": "apres", "titre": "Valeurs aberrantes (IQR)", "tp": "TP1 Q8", "responsable": "Akram",
      "fonction": "traiter_outliers", "colonnes": "numeriques",
-     "methodes": [["clip", "Ramener aux bornes"], ["supprimer", "Supprimer les lignes"]],
-     "aide": "Bornes : Q1 − 1,5 × IQR et Q3 + 1,5 × IQR."},
-    {"id": "normalisation", "titre": "Normalisation", "tp": "TP1 Q9", "responsable": "Akram",
+     "methodes": [["clip", "Ramener aux bornes"], ["supprimer", "Supprimer les lignes (train)"]],
+     "aide": "Bornes Q1 − 1,5 × IQR et Q3 + 1,5 × IQR, calculées sur le train. Une colonne avec IQR = 0 est ignorée."},
+    {"id": "normalisation", "phase": "apres", "titre": "Normalisation", "tp": "TP1 Q9", "responsable": "Akram",
      "fonction": "normaliser", "colonnes": "numeriques",
      "methodes": [["minmax", "Min-Max (entre 0 et 1)"], ["zscore", "Z-score (moyenne 0, écart-type 1)"]],
-     "aide": "Indispensable pour KNN, inutile pour les arbres."},
-    {"id": "encodage", "titre": "Encodage", "tp": "Attributs catégoriels", "responsable": "Akram",
+     "aide": "Min, max, moyenne et écart-type du train. Indispensable pour KNN, inutile pour les arbres."},
+    {"id": "encodage", "phase": "apres", "titre": "Encodage", "tp": "Attributs catégoriels", "responsable": "Akram",
      "fonction": "encoder", "colonnes": "categorielles",
      "methodes": [["label", "Label Encoding"], ["onehot", "One-Hot Encoding"]],
-     "aide": "Transforme les catégories en nombres."},
+     "aide": "Les catégories sont apprises sur le train. Une catégorie inconnue dans le test reçoit un code à part."},
 ]
 
 
+# ---------------------------------------------------------------- outils
+
+def _verifier(colonnes):
+    if not colonnes:
+        raise ValueError("Cochez au moins une colonne.")
+
+
+def _pluriel(n, mot):
+    return f"{n} {mot}{'s' if n > 1 else ''}"
+
+
+def _numeriques(df, colonnes):
+    """Erreur claire si une colonne cochée n'est pas numérique (ex. moyenne sur du texte)."""
+    texte = [c for c in colonnes if not pd.api.types.is_numeric_dtype(df[c])]
+    if texte:
+        raise ValueError(f"Ces colonnes ne sont pas numériques : {', '.join(texte)}. "
+                         "Corrigez d'abord leur type (étape 1) ou choisissez une autre méthode.")
+
+
+# ---------------------------------------------------------------- 1. Traitement simple (sans fuite)
+
+def corriger_types(df, methode=None, colonnes=(), **options):
+    """TP1 Q1 : "area" est du texte à cause des guillemets ("7420") -> on enlève les guillemets
+    puis on convertit en nombre."""
+    _verifier(colonnes)
+    vides = 0
+    for c in colonnes:
+        texte = df[c].astype(str).str.replace('"', '').str.replace("'", "").str.strip()
+        avant = df[c].isna().sum()
+        df[c] = pd.to_numeric(texte.where(df[c].notna()), errors="coerce")   # ce qui n'est pas un nombre devient NaN
+        vides += df[c].isna().sum() - avant
+    message = f"{_pluriel(len(colonnes), 'colonne')} convertie{'s' if len(colonnes) > 1 else ''} en nombre ({', '.join(colonnes)})"
+    if vides:
+        message += f", {_pluriel(int(vides), 'valeur')} non numérique{'s' if vides > 1 else ''} devenue{'s' if vides > 1 else ''} vide{'s' if vides > 1 else ''}"
+    return df, message
+
+
 def supprimer_colonnes(df, methode=None, colonnes=(), **options):
-    raise NotImplementedError("utils/pretraitement.py → supprimer_colonnes() — Yacine")
-
-
-def uniformiser_categories(df, methode=None, colonnes=(), **options):
-    """Enlève les espaces au début et à la fin, puis :
-    "minuscules" : tout en minuscules (FUrnished → furnished) ;
-    "capitale"   : majuscule au début, le reste en minuscules (furnished → Furnished).
-    Peut aussi s'appliquer à la classe cible."""
-    raise NotImplementedError("utils/pretraitement.py → uniformiser_categories() — Yacine")
-
-
-def traiter_manquantes(df, methode=None, colonnes=(), **options):
-    """methode : "auto" (médiane si numérique, mode si catégoriel), "supprimer", "moyenne", "mediane" ou "mode"."""
-    raise NotImplementedError("utils/pretraitement.py → traiter_manquantes() — Yacine")
+    """TP1 Q1 et Q3 : "Unnamed: 0" est l'ancien index, "price_annuel" est redondant avec "price" -> on les supprime."""
+    _verifier(colonnes)
+    df = df.drop(columns=list(colonnes))
+    return df, f"{_pluriel(len(colonnes), 'colonne')} supprimée{'s' if len(colonnes) > 1 else ''} ({', '.join(colonnes)})"
 
 
 def supprimer_doublons(df, methode=None, colonnes=(), **options):
-    raise NotImplementedError("utils/pretraitement.py → supprimer_doublons() — Yacine")
+    """TP1 Q4 et Q7 : on supprime les lignes identiques (on garde la première)."""
+    n = int(df.duplicated().sum())
+    df = df.drop_duplicates()
+    if n == 0:
+        return df, "aucun doublon trouvé"
+    return df, f"{_pluriel(n, 'doublon')} supprimé{'s' if n > 1 else ''}"
 
 
-def traiter_outliers(df, methode=None, colonnes=(), **options):
-    raise NotImplementedError("utils/pretraitement.py → traiter_outliers() — Akram")
+def uniformiser_categories(df, methode=None, colonnes=(), **options):
+    """TP1 Q5 : "FUrnished" et "furnished" sont la même valeur -> on écrit tout de la même façon.
+    "minuscules" : tout en minuscules ; "capitale" : majuscule au début, le reste en minuscules.
+    Peut aussi s'appliquer à la classe cible."""
+    _verifier(colonnes)
+    details = []
+    for c in colonnes:
+        avant = df[c].nunique()
+        texte = df[c].astype(str).str.strip()
+        texte = texte.str.capitalize() if methode == "capitale" else texte.str.lower()
+        df[c] = texte.where(df[c].notna())   # les cases vides restent vides
+        apres = df[c].nunique()
+        if apres < avant:
+            details.append(f"{c} : {avant} → {apres} catégories")
+    if not details:
+        return df, "aucune catégorie en double trouvée"
+    return df, "valeurs standardisées (" + ", ".join(details) + ")"
 
 
-def normaliser(df, methode=None, colonnes=(), **options):
-    raise NotImplementedError("utils/pretraitement.py → normaliser() — Akram")
-
-
-def encoder(df, methode=None, colonnes=(), **options):
-    raise NotImplementedError("utils/pretraitement.py → encoder() — Akram")
-
+# ---------------------------------------------------------------- 2. Découpage
 
 def decouper(df, cible, taille_test, graine):
-    """Sépare X et y, puis train/test (stratify=y).
+    """Sépare X et y, puis train/test (stratify=y). Les lignes où la cible est vide sont retirées.
 
-    Doit renvoyer un dict : {"X_train", "X_test", "y_train", "y_test", "transfo"}.
-    "transfo" contient ce qui a été fit sur le train (encodeurs, scaler...) pour la page Prédiction.
+    Renvoie un dict : {"X_train", "X_test", "y_train", "y_test"} (DataFrame / Series pandas).
     """
-    raise NotImplementedError("utils/pretraitement.py → decouper() — Akram")
+    df = df.dropna(subset=[cible])        # on ne peut pas apprendre sur une ligne sans classe
+    X = df.drop(columns=[cible])          # X = variables d'entree
+    y = df[cible].astype(str)             # y = classe a predire
+
+    if y.nunique() < 2:
+        raise ValueError("La classe cible n'a qu'une seule classe : il n'y a rien à prédire.")
+    # stratify=y : meme proportion de chaque classe dans le train et le test
+    # (impossible si une classe n'a qu'une seule ligne)
+    stratifier = y if y.value_counts().min() >= 2 else None
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=taille_test, random_state=graine, stratify=stratifier
+    )
+    return {"X_train": X_train, "X_test": X_test, "y_train": y_train, "y_test": y_test}
+
+
+# ---------------------------------------------------------------- 3. Après le découpage (appris sur le train)
+
+def traiter_manquantes(X_train, X_test, methode=None, colonnes=(), **options):
+    """TP1 Q6 / TP2 : les valeurs de remplacement sont calculées sur le TRAIN, puis réutilisées pour le test.
+    methode : "auto" (médiane si numérique, mode si catégoriel), "moyenne", "mediane", "mode" ou "supprimer".
+    Renvoie (X_train, X_test, appliquer, message)."""
+    _verifier(colonnes)
+    colonnes = list(colonnes)
+
+    if methode == "supprimer":
+        avant_train, avant_test = len(X_train), len(X_test)
+        X_train = X_train.dropna(subset=colonnes)
+        X_test = X_test.dropna(subset=colonnes)
+        n_train, n_test = avant_train - len(X_train), avant_test - len(X_test)
+        return X_train, X_test, None, (f"{_pluriel(n_train, 'ligne')} supprimée{'s' if n_train > 1 else ''} dans le train, "
+                                       f"{n_test} dans le test")
+
+    if methode in ("moyenne", "mediane"):
+        _numeriques(X_train, colonnes)
+
+    valeurs = {}   # la valeur de remplacement de chaque colonne (apprise sur le train)
+    for c in colonnes:
+        numerique = pd.api.types.is_numeric_dtype(X_train[c])
+        if methode == "moyenne":
+            valeurs[c] = X_train[c].mean()
+        elif methode == "mediane" or (methode == "auto" and numerique):
+            valeurs[c] = X_train[c].median()           # robuste aux outliers
+        else:
+            valeurs[c] = X_train[c].mode()[0]          # valeur la plus frequente
+
+    remplies = int(X_train[colonnes].isna().sum().sum() + X_test[colonnes].isna().sum().sum())
+
+    def appliquer(df):
+        return df.fillna({c: v for c, v in valeurs.items() if c in df.columns})
+
+    noms = {"auto": "la médiane ou le mode", "moyenne": "la moyenne", "mediane": "la médiane", "mode": "le mode"}
+    message = (f"{_pluriel(remplies, 'valeur')} remplacée{'s' if remplies > 1 else ''} par "
+               f"{noms.get(methode, 'la valeur du train')} du train")
+    return appliquer(X_train), appliquer(X_test), appliquer, message
+
+
+def supprimer_doublons_apres(X_train, X_test, methode=None, colonnes=(), y_train=None, **options):
+    """TP1 Q7 : on vérifie les doublons après le traitement des valeurs manquantes.
+    Une ligne est un doublon si ses attributs ET sa classe sont identiques à une ligne déjà vue dans le train.
+    Renvoie (X_train, X_test, appliquer, message) ; appliquer = None (rien à refaire pour une nouvelle ligne)."""
+    lignes = X_train if y_train is None else X_train.assign(__classe__=y_train.values)
+    doublons = lignes.duplicated()
+    n = int(doublons.sum())
+    if n == 0:
+        return X_train, X_test, None, "aucun doublon dans le train après le remplacement"
+    return X_train[~doublons.values], X_test, None, f"{_pluriel(n, 'doublon')} supprimé{'s' if n > 1 else ''} du train"
+
+
+def traiter_outliers(X_train, X_test, methode=None, colonnes=(), **options):
+    """TP1 Q8 : règle de l'IQR. Les bornes Q1 - 1,5 x IQR et Q3 + 1,5 x IQR sont calculées sur le TRAIN.
+    "clip" : on ramène les valeurs aux bornes (train et test) ; "supprimer" : on retire les lignes du train.
+    Renvoie (X_train, X_test, appliquer, message)."""
+    _verifier(colonnes)
+    colonnes = list(colonnes)
+    _numeriques(X_train, colonnes)
+
+    bornes, ignorees = {}, []
+    for c in colonnes:
+        Q1 = X_train[c].quantile(0.25)
+        Q3 = X_train[c].quantile(0.75)
+        IQR = Q3 - Q1
+        if IQR == 0:            # ex. bedrooms : presque toutes les maisons ont 3 chambres -> la regle IQR
+            ignorees.append(c)  # marquerait toutes les autres valeurs comme aberrantes : on n'y touche pas
+            continue
+        bornes[c] = (Q1 - 1.5 * IQR, Q3 + 1.5 * IQR)
+    colonnes = list(bornes)
+    note = f" ({', '.join(ignorees)} ignorée{'s' if len(ignorees) > 1 else ''} : IQR = 0)" if ignorees else ""
+
+    hors = pd.Series(False, index=X_train.index)
+    for c in colonnes:
+        bas, haut = bornes[c]
+        hors = hors | (X_train[c] < bas) | (X_train[c] > haut)
+
+    if methode == "supprimer":
+        n = int(hors.sum())
+        return X_train[~hors], X_test, None, f"{_pluriel(n, 'ligne')} avec des outliers supprimée{'s' if n > 1 else ''} du train{note}"
+
+    n = int(sum(((X_train[c] < bornes[c][0]) | (X_train[c] > bornes[c][1])).sum() for c in colonnes))
+
+    def appliquer(df):
+        df = df.copy()
+        for c in colonnes:
+            if c in df.columns:
+                df[c] = df[c].clip(bornes[c][0], bornes[c][1])
+        return df
+
+    return appliquer(X_train), appliquer(X_test), appliquer, f"{_pluriel(n, 'valeur')} ramenée{'s' if n > 1 else ''} aux bornes IQR{note}"
+
+
+def normaliser(X_train, X_test, methode=None, colonnes=(), **options):
+    """TP1 Q9 / TP2 : le scaler apprend sur le TRAIN (min/max ou moyenne/écart-type) puis on l'applique au test.
+    "minmax" : entre 0 et 1 ; "zscore" : moyenne 0 et écart-type 1. Renvoie (X_train, X_test, appliquer, message)."""
+    _verifier(colonnes)
+    colonnes = list(colonnes)
+    _numeriques(X_train, colonnes)
+
+    scaler = MinMaxScaler() if methode == "minmax" else StandardScaler()
+    scaler.fit(X_train[colonnes])                     # apprend sur le train seulement
+
+    def appliquer(df):
+        df = df.copy()
+        df[colonnes] = scaler.transform(df[colonnes])  # memes valeurs que le train
+        return df
+
+    nom = "Min-Max" if methode == "minmax" else "Z-score"
+    return appliquer(X_train), appliquer(X_test), appliquer, f"{nom} appliqué sur {_pluriel(len(colonnes), 'colonne')}"
+
+
+def encoder(X_train, X_test, methode=None, colonnes=(), **options):
+    """TP2 : les catégories sont apprises sur le TRAIN.
+    "label" : chaque catégorie devient un nombre (0, 1, 2…), une catégorie inconnue du train devient -1 ;
+    "onehot" : une colonne 0/1 par catégorie. Renvoie (X_train, X_test, appliquer, message)."""
+    _verifier(colonnes)
+    colonnes = list(colonnes)
+
+    if methode == "onehot":
+        modele = pd.get_dummies(X_train, columns=colonnes, dtype=int).columns   # colonnes apprises sur le train
+
+        def appliquer(df):
+            df = pd.get_dummies(df, columns=[c for c in colonnes if c in df.columns], dtype=int)
+            return df.reindex(columns=modele, fill_value=0)   # meme colonnes que le train
+
+        nouvelles = len(modele) - (X_train.shape[1] - len(colonnes))
+        return (appliquer(X_train), appliquer(X_test), appliquer,
+                f"One-Hot : {_pluriel(len(colonnes), 'colonne')} remplacée{'s' if len(colonnes) > 1 else ''} "
+                f"par {nouvelles} colonnes 0/1")
+
+    codes = {}
+    for c in colonnes:
+        categories = sorted(X_train[c].dropna().astype(str).unique())
+        codes[c] = {v: i for i, v in enumerate(categories)}   # comme LabelEncoder : ordre alphabetique
+
+    def appliquer(df):
+        df = df.copy()
+        for c in colonnes:
+            if c in df.columns:
+                df[c] = df[c].map(lambda v: codes[c].get(str(v), -1) if pd.notna(v) else np.nan)
+        return df
+
+    detail = "; ".join(f"{c} : {', '.join(f'{v}={i}' for v, i in list(codes[c].items())[:4])}"
+                       f"{'…' if len(codes[c]) > 4 else ''}" for c in colonnes[:3])
+    return appliquer(X_train), appliquer(X_test), appliquer, f"Label Encoding sur {_pluriel(len(colonnes), 'colonne')} ({detail})"

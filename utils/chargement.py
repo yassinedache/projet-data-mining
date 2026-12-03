@@ -86,6 +86,25 @@ def valeurs_en_double(serie):
     return int(s.nunique() - s.str.strip().str.lower().nunique())
 
 
+def nombres_en_texte(serie):
+    """Nombre de valeurs d'une colonne texte qui sont en fait des nombres (ex. "7420" avec des guillemets)."""
+    s = serie.dropna().astype(str).str.strip().str.strip("\"'").str.strip()
+    if s.empty:
+        return 0
+    convertis = pd.to_numeric(s, errors="coerce")
+    return int(convertis.notna().sum()) if convertis.notna().mean() >= 0.9 else 0
+
+
+def boite(serie):
+    """Ce qu'il faut pour dessiner la boîte à moustaches d'un attribut numérique."""
+    q1, q3 = serie.quantile(.25), serie.quantile(.75)
+    bas, haut = q1 - 1.5 * (q3 - q1), q3 + 1.5 * (q3 - q1)
+    dedans = serie[(serie >= bas) & (serie <= haut)]
+    hors = serie[(serie < bas) | (serie > haut)]
+    return {"moustache_bas": propre(dedans.min()), "moustache_haut": propre(dedans.max()),
+            "aberrantes": int(len(hors)), "points": [propre(v) for v in hors.head(60)]}
+
+
 def resume(df, nom, cible):
     """Tout ce que la page Données affiche, au format JSON."""
     numeriques = [c for c in df.columns if est_numerique(df[c])]
@@ -94,7 +113,9 @@ def resume(df, nom, cible):
                   "dtype": str(df[c].dtype),
                   "manquantes": int(df[c].isna().sum()),
                   "uniques": int(df[c].nunique()),
-                  "casse": 0 if c in numeriques else valeurs_en_double(df[c])}
+                  "repetees": int(df[c].notna().sum() - df[c].nunique()),
+                  "casse": 0 if c in numeriques else valeurs_en_double(df[c]),
+                  "num_texte": 0 if c in numeriques else nombres_en_texte(df[c])}
                  for c in df.columns]
     stats = []
     for c in numeriques:
@@ -103,7 +124,7 @@ def resume(df, nom, cible):
             continue
         stats.append({"nom": c, "min": propre(s.min()), "q1": propre(s.quantile(.25)),
                       "mediane": propre(s.median()), "q3": propre(s.quantile(.75)),
-                      "max": propre(s.max()), "moyenne": propre(s.mean()), "ecart_type": propre(s.std())})
+                      "max": propre(s.max()), "moyenne": propre(s.mean()), "ecart_type": propre(s.std())} | boite(s))
     correlation = None
     if len(numeriques) >= 2:
         m = df[numeriques].corr().round(2)

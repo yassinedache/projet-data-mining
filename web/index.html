@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DataMiner | Prétraitement et classification</title>
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/app.css?v=22">
 </head>
 <body>
 <header class="top">
@@ -82,6 +82,7 @@
           <div class="file-details"><div class="file-name" id="fileName"></div><div class="file-meta" id="fileMeta"></div></div>
           <button type="button" class="btn small" id="fileChange">Changer de fichier</button>
         </div>
+        <div class="row mt"><button type="button" class="btn" id="demoBtn">Utiliser le dataset d'exemple (housing du TP1)</button><span class="hint" style="margin:0">ou importez votre propre fichier</span></div>
         <p class="error" id="fileError" hidden></p>
         <div id="warnBox"></div>
       </div>
@@ -97,31 +98,49 @@
           </div>
         </div>
 
+        <h2 class="section-title">Visualisations</h2>
+
         <div class="card">
-          <h2>Aperçu (10 premières lignes)</h2>
+          <div class="step-head"><span class="step-num">1</span><h2>Les 10 premières lignes</h2></div>
           <div class="table-wrap"><table class="data" id="apercuTable"></table></div>
         </div>
 
         <div class="card">
-          <h2>Attributs</h2>
+          <div class="step-head"><span class="step-num">2</span><h2>Types, doublons et valeurs manquantes par colonne</h2></div>
+          <p class="hint">Doublons = valeurs qui se répètent dans la colonne. Les lignes entièrement identiques sont comptées en haut de la page.</p>
           <div class="table-wrap"><table class="data" id="attributsTable"></table></div>
-        </div>
-
-        <div class="card">
-          <h2>Statistiques des attributs numériques</h2>
-          <p class="hint">Les 5 nombres (min, Q1, médiane, Q3, max), la moyenne et l'écart-type.</p>
-          <div class="table-wrap"><table class="data" id="statsTable"></table></div>
         </div>
 
         <div class="grid2">
           <div class="card">
-            <div class="card-head"><h2>Distribution</h2><select id="distSelect" aria-label="Attribut"></select></div>
-            <div class="chart-box"><canvas id="distChart"></canvas></div>
+            <div class="card-head"><div class="step-head"><span class="step-num">3</span><h2>Distribution des valeurs numériques</h2></div>
+              <select id="distNum" aria-label="Attribut numérique"></select></div>
+            <div class="chart-box"><canvas id="distNumChart"></canvas></div>
           </div>
           <div class="card">
-            <h2>Matrice de corrélation</h2>
-            <div class="table-wrap" id="corrBox"></div>
+            <div class="card-head"><div class="step-head"><span class="step-num">4</span><h2>Distribution des valeurs catégorielles</h2></div>
+              <select id="distCat" aria-label="Attribut catégoriel"></select></div>
+            <div class="chart-box"><canvas id="distCatChart"></canvas></div>
           </div>
+        </div>
+
+        <div class="card">
+          <div class="step-head"><span class="step-num">5</span><h2>Distribution des valeurs uniques</h2></div>
+          <p class="hint">Nombre de valeurs différentes par colonne. Une colonne catégorielle avec beaucoup de valeurs uniques est souvent un identifiant ou un nombre stocké en texte.</p>
+          <div class="chart-box"><canvas id="uniquesChart"></canvas></div>
+        </div>
+
+        <div class="card">
+          <div class="step-head"><span class="step-num">6</span><h2>Matrice de corrélation</h2></div>
+          <div class="table-wrap" id="corrBox"></div>
+        </div>
+
+        <div class="card">
+          <div class="step-head"><span class="step-num">7</span><h2>Boîtes à moustaches (boxplots)</h2></div>
+          <p class="hint">Boîte : Q1 → Q3, trait : médiane, moustaches : jusqu'à 1,5 × IQR. Les points rouges sont les valeurs aberrantes.</p>
+          <div class="boxplots" id="boxplots"></div>
+          <details class="stats-details"><summary>Voir les statistiques (min, Q1, médiane, Q3, max, moyenne, écart-type)</summary>
+            <div class="table-wrap"><table class="data" id="statsTable"></table></div></details>
         </div>
       </div>
     </div>
@@ -135,15 +154,14 @@
       <div id="preVide"></div>
       <div id="preContenu" hidden>
         <div class="kpis" id="kpisPre"></div>
-        <div class="etapes-liste" id="etapes"></div>
-        <div class="card">
-          <h2>Données après prétraitement (10 premières lignes)</h2>
-          <p class="hint">Ce tableau se met à jour après chaque étape.</p>
-          <div class="table-wrap"><table class="data" id="apercuPre"></table></div>
-        </div>
+        <h2 class="section-title">1. Traitement simple <small>(sans fuite de données)</small></h2>
+        <div class="etapes-liste" id="etapesSimple"></div>
+
+        <h2 class="section-title">2. Découpage train / test</h2>
         <div class="card etape" id="decoupageCard">
-          <div class="etape-head"><div class="etape-titre"><span class="step-num" id="decoupageNum">8</span><h2>Découpage train / test</h2></div><div class="row"><span class="owner">Akram</span></div></div>
+          <div class="etape-head"><div class="etape-titre"><span class="step-num" id="decoupageNum">5</span><h2>Découpage train / test</h2></div><div class="row"><span class="owner">Akram</span></div></div>
           <div id="decoupageCorps">
+            <p class="etape-aide">Les traitements suivants apprennent sur le train seulement, puis sont appliqués au test : c'est ce qui évite la fuite de données.</p>
             <div class="settings two mt">
               <label class="slider"><span>Part du test<output id="testOut">30 %</output></span><input type="range" id="testPct" min="10" max="50" step="5" value="30"></label>
               <label class="field"><span>Graine (random_state)</span><input type="number" id="graine" value="42" min="0"></label>
@@ -151,6 +169,15 @@
             <div class="row mt"><button type="button" class="btn primary" id="decouperBtn">Découper</button></div>
           </div>
           <div id="decoupageInfo"></div>
+        </div>
+
+        <h2 class="section-title">3. Traitement après le découpage <small>(appris sur le train)</small></h2>
+        <div class="etapes-liste" id="etapesApres"></div>
+
+        <div class="card">
+          <h2 id="apercuPreTitre">Données après prétraitement (10 premières lignes)</h2>
+          <p class="hint">Ce tableau se met à jour après chaque étape.</p>
+          <div class="table-wrap"><table class="data" id="apercuPre"></table></div>
         </div>
         <div class="card">
           <div class="card-head"><h2>Historique</h2><button type="button" class="btn small" id="resetBtn">Réinitialiser</button></div>
@@ -235,6 +262,7 @@
               <div class="file-details"><div class="file-name" id="predFileName"></div><div class="file-meta">Prêt : cliquez sur « Prédire »</div></div>
               <button type="button" class="btn small" id="predFileChange">Changer de fichier</button>
             </div>
+            <div class="row mt"><button type="button" class="btn" id="demoPredBtn">Utiliser le fichier d'exemple (housing)</button></div>
             <p class="hint" id="predColonnes"></p>
           </div>
         </div>
@@ -257,6 +285,6 @@
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="vendor/chart.umd.min.js"></script>
-<script src="js/app.js"></script>
+<script src="js/app.js?v=22"></script>
 </body>
 </html>

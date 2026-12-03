@@ -37,7 +37,7 @@ projet-data-mining/
 │   ├── js/app.js
 │   ├── assets/
 │   └── vendor/chart.umd.min.js
-├── data/                   # le dataset choisi (.csv, .xlsx, .arff)
+├── data/                   # le dataset choisi (.csv, .xlsx, .arff) ; data/exemple/ = housing du TP pour tester
 ├── rapport/                # le rapport final
 └── requirements.txt
 ```
@@ -51,8 +51,8 @@ fonction il faut compléter, avec un résultat d'exemple pour voir le design.
 
 | Fichier | Fonctions à coder | Qui |
 | --- | --- | --- |
-| `utils/pretraitement.py` | `supprimer_colonnes`, `uniformiser_categories`, `traiter_manquantes`, `supprimer_doublons` | Yacine |
-| `utils/pretraitement.py` | `traiter_outliers`, `normaliser`, `encoder`, `decouper` | Akram |
+| `utils/pretraitement.py` | `corriger_types`, `supprimer_colonnes`, `supprimer_doublons`, `uniformiser_categories`, `traiter_manquantes` | Yacine |
+| `utils/pretraitement.py` | `decouper`, `traiter_outliers`, `normaliser`, `encoder` | Akram |
 | `modeles/knn.py` + `utils/evaluation.py` | `entrainer`, `details` + `evaluer` | Salim |
 | `modeles/naive_bayes.py` + `utils/prediction.py` | `entrainer`, `details` + `predire` | Lina |
 | `modeles/c45.py` | `entrainer`, `details` | Lina2 |
@@ -61,9 +61,16 @@ fonction il faut compléter, avec un résultat d'exemple pour voir le design.
 Ce que chaque fonction reçoit et doit renvoyer est écrit dans sa docstring.
 Vous n'avez pas besoin de toucher au HTML ou au JavaScript : l'interface affiche directement ce que vos fonctions renvoient.
 
-- Le prétraitement se fait dans cet ordre : supprimer des colonnes → corriger les catégories → valeurs manquantes
-  → doublons → valeurs aberrantes (IQR) → normalisation → encodage → découpage train/test.
-- Une étape de prétraitement reçoit une copie du DataFrame et renvoie `(nouveau_df, message)`.
+- Ordre donné par la prof :
+  1. **Visualisations** (page Données) : 5 premières lignes, types, doublons et valeurs manquantes par colonne,
+     distribution des valeurs numériques et catégorielles, valeurs uniques, matrice de corrélation, boxplots.
+  2. **Traitement simple (sans fuite)** : corriger les types → supprimer les attributs non significatifs
+     → supprimer les doublons → standardiser les valeurs catégorielles.
+     Chaque fonction reçoit une copie du DataFrame et renvoie `(nouveau_df, message)`.
+  3. **Découpage train / test**.
+  4. **Après le découpage** (appris sur le train, appliqué au test) : valeurs manquantes → doublons après le remplacement
+     → valeurs aberrantes (IQR) → normalisation → encodage. Chaque fonction reçoit `(X_train, X_test, ...)` et renvoie
+     `(X_train, X_test, appliquer, message)` ; `appliquer(df)` refait la même chose sur une nouvelle ligne (page Prédiction).
 - Les options des étapes (méthodes, colonnes) sont dans la liste `ETAPES` de `utils/pretraitement.py`.
 - Les paramètres d'un modèle (curseurs et listes) sont dans la liste `PARAMETRES` de son fichier.
 

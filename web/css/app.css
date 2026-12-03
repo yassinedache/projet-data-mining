@@ -286,3 +286,22 @@ table.data td.pred-col, table.data th.pred-col { color: var(--blue-dark); font-w
   .page-title { font-size: 26px; }
   .proba { grid-template-columns: 90px 1fr 50px; }
 }
+
+/* ---------- visualisations (ordre de la prof) ---------- */
+.section-title { font-size: 20px; font-weight: 800; color: var(--ink); margin: 30px 0 12px; }
+.section-title small { font-size: 14px; font-weight: 600; color: var(--muted); margin-left: 6px; }
+table.data td.alerte { color: var(--red); font-weight: 700; }
+.tag.warn { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+.boxplots { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.boxplot { margin: 0; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 6px; background: #fff; }
+.boxplot figcaption { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; margin-bottom: 4px; }
+.boxplot figcaption span { color: var(--muted); font-size: 13px; }
+.boxplot svg { width: 100%; height: auto; display: block; overflow: visible; }
+.bp-line { stroke: var(--muted); stroke-width: 1.5; }
+.bp-box { fill: rgba(26, 115, 232, .15); stroke: var(--blue); stroke-width: 1.5; }
+.bp-med { stroke: var(--blue-dark, #1558b0); stroke-width: 3; }
+.bp-out { fill: var(--red); opacity: .75; }
+.bp-axe { font-size: 11px; fill: var(--muted); }
+.stats-details { margin-top: 16px; }
+.stats-details summary { cursor: pointer; color: var(--blue); font-weight: 600; font-size: 14px; }
+.stats-details .table-wrap { margin-top: 10px; }

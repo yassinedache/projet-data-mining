@@ -4,8 +4,8 @@
 Responsable : Salim.
 """
 
+from sklearn.model_selection import cross_val_score
 from sklearn.neighbors import KNeighborsClassifier
-from sklearn.metrics import accuracy_score
 
 
 NOM = "KNN"
@@ -87,16 +87,17 @@ def details(modele, split):
     """
     Génère la courbe Accuracy en fonction de K.
 
-    On suppose que split est un dictionnaire contenant :
-    X_train, y_train, X_val, y_val.
+    split est le dictionnaire donné par l'appli : X_train, y_train, X_test, y_test.
+    Pour choisir k sans regarder le test, on fait une validation croisée à 5 plis
+    sur le TRAIN seulement (comme cross_val_score au TP2).
     """
 
     X_train = split["X_train"]
     y_train = split["y_train"]
-    X_val = split["X_val"]
-    y_val = split["y_val"]
 
-    valeurs_k = range(1, min(16, len(X_train) + 1))
+    # avec 5 plis, chaque modele apprend sur 4/5 du train : k ne peut pas depasser ce nombre
+    k_max = min(20, int(len(X_train) * 4 / 5))
+    valeurs_k = range(1, k_max + 1)
 
     accuracies = []
 
@@ -108,17 +109,15 @@ def details(modele, split):
             weights=modele.weights
         )
 
-        modele_temp.fit(X_train, y_train)
+        scores = cross_val_score(modele_temp, X_train, y_train, cv=5, scoring="accuracy")
 
-        predictions = modele_temp.predict(X_val)
+        accuracies.append(round(float(scores.mean()), 4))
 
-        accuracy = accuracy_score(y_val, predictions)
-
-        accuracies.append(accuracy)
+    meilleur_k = list(valeurs_k)[accuracies.index(max(accuracies))]
 
     return {
         "type": "courbe",
-        "titre": "Performance du KNN selon le nombre de voisins",
+        "titre": f"Accuracy en fonction de k (validation croisée sur le train) · meilleur k = {meilleur_k}",
         "xlabel": "Nombre de voisins (K)",
         "x": list(valeurs_k),
         "y": accuracies

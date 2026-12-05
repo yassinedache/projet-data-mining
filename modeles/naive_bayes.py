@@ -8,6 +8,10 @@ Deux variantes :
                   (ex. prix, surface) sont d'abord découpés en intervalles (quantiles appris sur le train).
 """
 
+import numpy as np
+import pandas as pd
+from sklearn.naive_bayes import CategoricalNB, GaussianNB
+
 NOM = "Naïve Bayes"
 DESCRIPTION = "Applique le théorème de Bayes en supposant les attributs indépendants."
 RESPONSABLE = "Lina"
@@ -18,15 +22,11 @@ PARAMETRES = [
     {"nom": "alpha", "label": "Lissage CategoricalNB (Laplace alpha)", "type": "choix",
      "choix": ["0.5", "1", "2"], "defaut": "1"},
     {"nom": "n_intervalles", "label": "Intervalles par attribut continu (CategoricalNB)", "type": "entier",
-     "min": 2, "max": 10, "pas": 1, "defaut": 5}
+     "min": 2, "max": 10, "pas": 1, "defaut": 5},
 ]
 
-
-import numpy as np
-import pandas as pd
-from sklearn.naive_bayes import CategoricalNB, GaussianNB
-
 MAX_CATEGORIES = 10   # au-delà de 10 valeurs différentes, un attribut est considéré continu et découpé en intervalles
+
 
 class NaiveBayesCategoriel:
     """CategoricalNB + discrétisation apprise sur le train.
@@ -86,15 +86,6 @@ class NaiveBayesCategoriel:
         return self.nb.predict_proba(self._transformer(X))
 
 
-
-
-
-
-
-
-
-
-
 def entrainer(X_train, y_train, **params):
     """Renvoie le modèle entraîné (un objet avec .predict() et .predict_proba())."""
     variante = params.get("variante", "GaussianNB")
@@ -104,26 +95,21 @@ def entrainer(X_train, y_train, **params):
                                       n_intervalles=int(params.get("n_intervalles", 5)))
     else:
         modele = GaussianNB(var_smoothing=float(params.get("var_smoothing", 1e-9)))
-    
-    
 
     modele.fit(X_train, y_train)
     return modele
 
 
 def details(modele, split):
-
-
- effectifs = modele.class_count_
- total = effectifs.sum()
- lignes = [[str(c), round(float(n / total), 4), int(n)] 
+    """Le tableau des probabilités a priori P(classe), apprises sur le train."""
+    effectifs = modele.class_count_
+    total = effectifs.sum()
+    lignes = [[str(c), round(float(n / total), 4), int(n)]
               for c, n in zip(modele.classes_, effectifs)]
 
- if isinstance(modele, NaiveBayesCategoriel):
+    if isinstance(modele, NaiveBayesCategoriel):
         titre = "Probabilités a priori · CategoricalNB (attributs continus découpés en intervalles)"
- else:
+    else:
         titre = "Probabilités a priori · GaussianNB (loi normale par attribut et par classe)"
 
- return {"type": "table", "titre": titre, "colonnes": ["Classe", "P(classe)", "Effectif (train)"], "lignes": lignes}
-       
-     
+    return {"type": "table", "titre": titre, "colonnes": ["Classe", "P(classe)", "Effectif (train)"], "lignes": lignes}

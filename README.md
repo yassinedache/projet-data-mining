@@ -43,7 +43,7 @@ projet-data-mining/
 │   ├── chargement.py       # import CSV / Excel / ARFF + résumé pour la page Données (Yacine)
 │   ├── pretraitement.py    # techniques du TP1 + découpage train/test (Yacine A, Akram B)
 │   ├── evaluation.py       # métriques, matrice de confusion, ROC (Salim)
-│   ├── prediction.py       # prédiction d'une nouvelle ligne (Lina)
+│   ├── prediction.py       # prédiction d'une nouvelle ligne (Akram)
 │   └── exemples.py         # résultats d'exemple tant que le code n'est pas fait
 ├── modeles/
 │   ├── knn.py              # Salim

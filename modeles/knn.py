@@ -4,8 +4,11 @@
 Responsable : Salim.
 """
 
-from sklearn.model_selection import cross_val_score
+import numpy as np
+
 from sklearn.neighbors import KNeighborsClassifier
+from sklearn.metrics import accuracy_score
+from sklearn.model_selection import StratifiedKFold, cross_val_score
 
 
 NOM = "KNN"
@@ -48,12 +51,21 @@ def entrainer(X_train, y_train, **params):
     metric = params.get("metric", "euclidean")
     weights = params.get("weights", "uniform")
 
+    print("\n========== DIAGNOSTIC KNN ==========")
+    print("Valeur de k :", k)
+    print("Taille de X_train :", X_train.shape)
+    print("Taille de y_train :", y_train.shape)
+    print("====================================\n")
+
     if k < 1:
         raise ValueError("k doit être supérieur ou égal à 1.")
 
     if k > len(X_train):
         raise ValueError(
-            "k ne peut pas dépasser le nombre d'observations d'entraînement."
+            f"Vous avez choisi k={k}, mais seulement "
+            f"{len(X_train)} observations sont disponibles "
+            "pour l'entraînement. Réduisez k ou augmentez "
+            "la taille du jeu d'entraînement."
         )
 
     modele = KNeighborsClassifier(
@@ -82,22 +94,50 @@ def get_knn_neighbors(modele, X_test):
     distances, indices = modele.kneighbors(X_test)
     return distances, indices
 
+def details(modele, split, k_max=30, n_plis=5, graine=42):
+    X_train = split["X_train"]
+    y_train = split["y_train"]
+
+    plus_petite_classe = int(y_train.value_counts().min())
+    n_plis = min(n_plis, plus_petite_classe)
+    if n_plis < 2:
+        return None
+
+    taille_pli_train = len(X_train) - int(np.ceil(len(X_train) / n_plis))
+    valeurs_k = list(range(1, min(k_max, taille_pli_train) + 1))
+
+    cv = StratifiedKFold(n_splits=n_plis, shuffle=True, random_state=graine)
+
+    accuracies = []
+    for k in valeurs_k:
+        modele_temp = KNeighborsClassifier(n_neighbors=k, metric=modele.metric, weights=modele.weights)
+        scores = cross_val_score(modele_temp, X_train, y_train, cv=cv, scoring="accuracy")
+        accuracies.append(round(float(scores.mean()), 4))
+
+    meilleur = valeurs_k[int(np.argmax(accuracies))]
+    return {"type": "courbe", "titre": "...", "xlabel": "Nombre de voisins (k)",
+            "x": valeurs_k, "y": accuracies, "k_conseille": meilleur}
+
+'''
+def details(modele, split):
+    """Fonction optionnelle pour les détails du modèle."""
+    return None
+
 
 def details(modele, split):
     """
     Génère la courbe Accuracy en fonction de K.
 
-    split est le dictionnaire donné par l'appli : X_train, y_train, X_test, y_test.
-    Pour choisir k sans regarder le test, on fait une validation croisée à 5 plis
-    sur le TRAIN seulement (comme cross_val_score au TP2).
+    On suppose que split est un dictionnaire contenant :
+    X_train, y_train, X_val, y_val.
     """
 
     X_train = split["X_train"]
     y_train = split["y_train"]
+    X_val = split["X_val"]
+    y_val = split["y_val"]
 
-    # avec 5 plis, chaque modele apprend sur 4/5 du train : k ne peut pas depasser ce nombre
-    k_max = min(20, int(len(X_train) * 4 / 5))
-    valeurs_k = range(1, k_max + 1)
+    valeurs_k = range(1, min(16, len(X_train) + 1))
 
     accuracies = []
 
@@ -109,16 +149,19 @@ def details(modele, split):
             weights=modele.weights
         )
 
-        scores = cross_val_score(modele_temp, X_train, y_train, cv=5, scoring="accuracy")
+        modele_temp.fit(X_train, y_train)
 
-        accuracies.append(round(float(scores.mean()), 4))
+        predictions = modele_temp.predict(X_val)
 
-    meilleur_k = list(valeurs_k)[accuracies.index(max(accuracies))]
+        accuracy = accuracy_score(y_val, predictions)
+
+        accuracies.append(accuracy)
 
     return {
         "type": "courbe",
-        "titre": f"Accuracy en fonction de k (validation croisée sur le train) · meilleur k = {meilleur_k}",
+        "titre": "Performance du KNN selon le nombre de voisins",
         "xlabel": "Nombre de voisins (K)",
         "x": list(valeurs_k),
         "y": accuracies
     }
+'''

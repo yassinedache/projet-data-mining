@@ -198,9 +198,9 @@
     if (page === "prediction") chargerPrediction();
   }
 
-  function nouvellesDonnees(d) {
+  function nouvellesDonnees(d, garderModeles = false) {
     S.donnees = d && !d.vide ? d : null;
-    S.resultats = {};
+    if (!garderModeles) S.resultats = {};   // le serveur oublie aussi les modèles quand les données changent
   }
 
   /* ------------------------------------------------------------ 1. Données */
@@ -478,7 +478,7 @@
   async function etapeSuivante(carte) {
     try {
       const d = await avecChargement($('[data-role="suivant"]', carte), "…", api("/api/pretraitement/suivant", { method: "POST" }), 300);
-      nouvellesDonnees(d);
+      nouvellesDonnees(d, true);   // passer une étape ne change pas les données : on garde les modèles
       renderPretraitement();
       const prochaine = $("#preContenu .etape.active") || $("#decoupageCard");
       prochaine.classList.add("apparait");
@@ -653,7 +653,10 @@
       },
       options: { scales: { y: { min: 0, max: 1, ticks: { callback: (v) => pct(v) } } }, plugins: { legend: { position: "bottom" } } },
     });
-    chart("rocAllChart", configROC(liste.map((r) => ({ label: `${r.nom} (AUC ${nb(r.metriques.auc, 2)})`, c: r.roc[0], couleur: COULEURS[r.modele] || BLEU }))));
+    chart("rocAllChart", configROC(liste.filter((r) => r.roc_moyenne || r.roc[0]).map((r) => {
+      const c = r.roc_moyenne || r.roc[0];   // plus de 2 classes : la courbe moyenne (macro), qui correspond à l'AUC affichée
+      return { label: `${r.nom} (AUC ${nb(c.auc, 2)})`, c, couleur: COULEURS[r.modele] || BLEU };
+    })));
   }
 
   /* ------------------------------------------------------------ 5. Prédiction */

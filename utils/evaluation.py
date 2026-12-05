@@ -6,6 +6,7 @@ Les mêmes métriques qu'au TP2 (accuracy, précision, rappel, F1, matrice de co
 calculées sur le jeu de TEST, pour pouvoir comparer KNN, Naïve Bayes, C4.5 et CART.
 """
 
+import numpy as np
 from sklearn.metrics import (
     accuracy_score, precision_score, recall_score, f1_score,
     confusion_matrix, roc_curve, auc
@@ -69,6 +70,17 @@ def evaluer(modele, X_train, y_train, X_test, y_test):
                     "auc": _arrondi(auc(fpr, tpr))})
     auc_moyenne = sum(c["auc"] for c in roc) / len(roc) if roc else None
 
+    # courbe moyenne (macro) pour comparer les modeles entre eux dans la page Evaluation :
+    # on moyenne les taux de vrais positifs de chaque classe sur les memes taux de faux positifs
+    if len(roc) > 1:
+        grille = np.linspace(0, 1, 101)
+        tpr_moyen = np.mean([np.interp(grille, c["fpr"], c["tpr"]) for c in roc], axis=0)
+        tpr_moyen[0] = 0.0
+        roc_moyenne = {"classe": "moyenne (macro)", "fpr": [_arrondi(v) for v in grille],
+                       "tpr": [_arrondi(v) for v in tpr_moyen], "auc": _arrondi(auc_moyenne)}
+    else:
+        roc_moyenne = roc[0] if roc else None
+
     print(f"Accuracy : {accuracy:.2f}, Precision : {precision:.2f}, Recall : {recall:.2f}, F1-Score : {f1:.2f}")
 
     return {
@@ -83,4 +95,5 @@ def evaluer(modele, X_train, y_train, X_test, y_test):
         "classes": classes,
         "matrice": matrice.tolist(),
         "roc": roc,
+        "roc_moyenne": roc_moyenne,
     }

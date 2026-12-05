@@ -423,8 +423,9 @@ def predire_fichier():
                          "proba": round(max(s["probas"].values()), 4) if s["probas"] else None} for s in sorties],
     }
     if ETAT["cible"] in df.columns:
-        vraies = df[ETAT["cible"]].astype(str).tolist()
-        bonnes = sum(p["classe"] == v for p, v in zip(reponse["predictions"], vraies))
+        # comparaison sans tenir compte des majuscules/espaces (ex. « FUrnished » dans le fichier brut)
+        vraies = df[ETAT["cible"]].astype(str).str.strip().str.lower().tolist()
+        bonnes = sum(p["classe"].strip().lower() == v for p, v in zip(reponse["predictions"], vraies))
         reponse["verite"] = {"colonne": ETAT["cible"], "bonnes": bonnes, "total": len(vraies)}
     return jsonify(reponse)
 

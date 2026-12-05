@@ -4,7 +4,8 @@
 Responsable : Salim.
 """
 
-from sklearn.model_selection import cross_val_score
+import pandas as pd
+from sklearn.model_selection import KFold, StratifiedKFold, cross_val_score
 from sklearn.neighbors import KNeighborsClassifier
 
 
@@ -95,8 +96,16 @@ def details(modele, split):
     X_train = split["X_train"]
     y_train = split["y_train"]
 
-    # avec 5 plis, chaque modele apprend sur 4/5 du train : k ne peut pas depasser ce nombre
-    k_max = min(20, int(len(X_train) * 4 / 5))
+    # 5 plis en gardant la proportion des classes ; moins de plis si une classe a moins de 5 lignes
+    plus_petite_classe = int(pd.Series(y_train).value_counts().min())
+    if plus_petite_classe >= 2:
+        plis = StratifiedKFold(n_splits=min(5, plus_petite_classe))
+    else:
+        plis = KFold(n_splits=min(5, len(X_train)))
+    n_plis = plis.get_n_splits()
+
+    # chaque modele apprend sur (n_plis - 1) / n_plis du train : k ne peut pas depasser ce nombre
+    k_max = min(20, int(len(X_train) * (n_plis - 1) / n_plis))
     valeurs_k = range(1, k_max + 1)
 
     accuracies = []
@@ -109,7 +118,7 @@ def details(modele, split):
             weights=modele.weights
         )
 
-        scores = cross_val_score(modele_temp, X_train, y_train, cv=5, scoring="accuracy")
+        scores = cross_val_score(modele_temp, X_train, y_train, cv=plis, scoring="accuracy")
 
         accuracies.append(round(float(scores.mean()), 4))
 
@@ -117,7 +126,7 @@ def details(modele, split):
 
     return {
         "type": "courbe",
-        "titre": f"Accuracy en fonction de k (validation croisée sur le train) · meilleur k = {meilleur_k}",
+        "titre": f"Accuracy en fonction de k (validation croisée à {n_plis} plis sur le train) · meilleur k = {meilleur_k}",
         "xlabel": "Nombre de voisins (K)",
         "x": list(valeurs_k),
         "y": accuracies

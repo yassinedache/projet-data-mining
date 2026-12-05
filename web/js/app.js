@@ -719,11 +719,15 @@
   }
 
   function renderLot(r) {
+    if (r.a_faire) {   // predire() pas encore codée : pas de fausses prédictions
+      $("#predResultat").innerHTML = aFaire(r.a_faire, true, "Rien n'est prédit tant que cette fonction n'est pas codée.");
+      return;
+    }
     const comptes = {};
     r.predictions.forEach((p) => { comptes[p.classe] = (comptes[p.classe] || 0) + 1; });
     const v = r.verite;
     const montres = r.lignes.slice(0, 100);
-    $("#predResultat").innerHTML = (r.exemple ? aFaire(r.a_faire, true) : "") +
+    $("#predResultat").innerHTML =
       `<div class="pred-card apparait"><h2>Prédictions de ${esc(r.modele)} pour ${esc(r.fichier)}</h2>
         <div class="pred-lot">${nb(r.n)} lignes prédites</div>
         <div class="chips">${Object.entries(comptes).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<span class="chip"><b>${esc(c)}</b> · ${nb(n)}</span>`).join("")}</div>
@@ -759,8 +763,12 @@
     });
     try {
       const p = await avecChargement($("#predBtn"), "Prédiction…", api("/api/predire", { json: { modele: $("#predModele").value, valeurs } }), 900);
+      if (p.a_faire) {   // predire() pas encore codée : pas de fausse prédiction
+        $("#predResultat").innerHTML = aFaire(p.a_faire, true, "Rien n'est prédit tant que cette fonction n'est pas codée.");
+        return;
+      }
       const probas = Object.entries(p.probas || {}).sort((a, b) => b[1] - a[1]);
-      $("#predResultat").innerHTML = (p.exemple ? aFaire(p.a_faire, true) : "") +
+      $("#predResultat").innerHTML =
         `<div class="pred-card apparait"><h2>Classe prédite par ${esc(p.modele)}</h2><div class="pred-classe">${esc(p.classe)}</div>` +
         probas.map(([c, v]) => `<div class="proba"><span>${esc(c)}</span><span class="bar"><i data-w="${Math.round(v * 100)}"></i></span><b data-val="${v}">0 %</b></div>`).join("") +
         "</div>";

@@ -1,7 +1,7 @@
 """Résultats d'EXEMPLE affichés tant que les vraies fonctions ne sont pas codées.
 
 Ce ne sont pas de vrais résultats : ils servent seulement à voir le design des pages
-Classification, Évaluation et Prédiction. L'interface les signale avec un bandeau jaune.
+Classification et Évaluation. L'interface les signale avec un bandeau jaune.
 Quand toutes les fonctions seront codées, ce fichier ne sera plus utilisé.
 """
 
@@ -38,16 +38,3 @@ def resultat(modele, classes):
     else:
         details = {"type": "image", "titre": "Arbre de décision", "src": None}
     return {"metriques": dict(m), "classes": classes, "matrice": matrice, "roc": roc, "details": details}
-
-
-def predictions(classes, n):
-    classes = _classes(classes)
-    reste = round(0.3 / (len(classes) - 1), 2)
-    return [{"classe": classes[i % len(classes)],
-             "probas": {c: 0.7 if c == classes[i % len(classes)] else reste for c in classes}} for i in range(n)]
-
-
-def prediction(classes):
-    classes = _classes(classes)
-    probas = [0.72] + [round(0.28 / (len(classes) - 1), 2)] * (len(classes) - 1)
-    return {"classe": classes[0], "probas": dict(zip(classes, probas))}

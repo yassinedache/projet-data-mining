@@ -73,7 +73,8 @@ fonction il faut compléter, avec un résultat d'exemple pour voir le design.
 | `utils/pretraitement.py` | `corriger_types`, `supprimer_colonnes`, `supprimer_doublons`, `uniformiser_categories`, `traiter_manquantes` | Yacine |
 | `utils/pretraitement.py` | `decouper`, `traiter_outliers`, `normaliser`, `encoder` | Akram |
 | `modeles/knn.py` + `utils/evaluation.py` | `entrainer`, `details` + `evaluer` | Salim |
-| `modeles/naive_bayes.py` + `utils/prediction.py` | `entrainer`, `details` + `predire` | Lina |
+| `modeles/naive_bayes.py` | `entrainer`, `details` | Lina |
+| `utils/prediction.py` | `predire` | Akram |
 | `modeles/c45.py` | `entrainer`, `details` | Lina2 |
 | `modeles/cart.py` | `entrainer`, `details` | Maria |
 

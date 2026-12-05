@@ -343,6 +343,25 @@ def formulaire():
     return jsonify({"champs": champs, "modeles": modeles})
 
 
+def verifier_sortie(sortie):
+    """Vérifie que predire() renvoie bien {"classe": ..., "probas": {...}} : message clair sinon."""
+    if not isinstance(sortie, dict) or "classe" not in sortie:
+        raise TypeError("predire() doit renvoyer un dict {\"classe\": ..., \"probas\": {...}}, "
+                        f"elle a renvoyé : {type(sortie).__name__} {str(sortie)[:120]}")
+    probas = sortie.get("probas")
+    if probas is not None and not isinstance(probas, dict):
+        raise TypeError(f"\"probas\" doit être un dict {{classe: probabilité}}, reçu : {type(probas).__name__}")
+    return {"classe": str(sortie["classe"]),
+            "probas": {str(c): float(p) for c, p in (probas or {}).items()}}
+
+
+def erreur_prediction(e, ligne=None):
+    """Une erreur dans predire() : le détail complet est dans le terminal, le résumé dans la page."""
+    app.logger.exception("predire() a échoué")
+    ou = f" (ligne {ligne} du fichier)" if ligne is not None else ""
+    return erreur(f"predire() a échoué{ou} : {type(e).__name__} : {e}. Le détail complet est dans le terminal.")
+
+
 @app.post("/api/predire")
 def predire():
     corps = request.get_json(silent=True) or {}
@@ -350,17 +369,15 @@ def predire():
     resultat = ETAT["resultats"].get(identifiant)
     if resultat is None:
         return erreur("Entraînez d'abord ce modèle dans la page Classification.")
+    if identifiant not in ETAT["modeles"]:
+        return erreur(f"Le modèle {resultat['nom']} n'est pas encore codé : impossible de prédire avec lui.")
     valeurs = corps.get("valeurs") or {}
     try:
-        if resultat.get("exemple"):
-            raise NotImplementedError(resultat.get("a_faire"))
-        sortie = prediction.predire(ETAT["modeles"][identifiant], ETAT["transfos"], valeurs)
+        sortie = verifier_sortie(prediction.predire(ETAT["modeles"][identifiant], ETAT["transfos"], valeurs))
     except NotImplementedError as e:
-        sortie = exemples.prediction(classes_cible())
-        sortie["exemple"] = True
-        sortie["a_faire"] = str(e)
-    except (ValueError, KeyError) as e:
-        return erreur(str(e))
+        return jsonify({"a_faire": str(e), "modele": resultat["nom"]})
+    except Exception as e:
+        return erreur_prediction(e)
     sortie["modele"] = resultat["nom"]
     return jsonify(sortie)
 
@@ -372,6 +389,8 @@ def predire_fichier():
     resultat = ETAT["resultats"].get(identifiant)
     if resultat is None:
         return erreur("Entraînez d'abord ce modèle dans la page Classification.")
+    if identifiant not in ETAT["modeles"]:
+        return erreur(f"Le modèle {resultat['nom']} n'est pas encore codé : impossible de prédire avec lui.")
     fichier = request.files.get("fichier")
     if fichier is None or not fichier.filename:
         return erreur("Aucun fichier reçu.")
@@ -386,32 +405,27 @@ def predire_fichier():
     if len(df) > 5000:
         return erreur("Le fichier a trop de lignes (5 000 au maximum).")
     lignes = [{c: chargement.brut(v) for c, v in zip(attendues, ligne)} for ligne in df[attendues].itertuples(index=False)]
-    a_faire = None
-    try:
-        if resultat.get("exemple"):
-            raise NotImplementedError(resultat.get("a_faire"))
-        modele = ETAT["modeles"][identifiant]
-        sorties = [prediction.predire(modele, ETAT["transfos"], v) for v in lignes]
-    except NotImplementedError as e:
-        sorties = exemples.predictions(classes_cible(), len(lignes))
-        a_faire = str(e)
-    except (ValueError, KeyError) as e:
-        return erreur(str(e))
+    modele, sorties = ETAT["modeles"][identifiant], []
+    for numero, v in enumerate(lignes, start=1):
+        try:
+            sorties.append(verifier_sortie(prediction.predire(modele, ETAT["transfos"], v)))
+        except NotImplementedError as e:
+            return jsonify({"a_faire": str(e), "modele": resultat["nom"], "fichier": fichier.filename})
+        except Exception as e:
+            return erreur_prediction(e, numero)
     reponse = {
         "modele": resultat["nom"],
         "fichier": fichier.filename,
         "n": len(lignes),
         "colonnes": attendues,
         "lignes": [[chargement.propre(v[c]) for c in attendues] for v in lignes],
-        "predictions": [{"classe": str(s["classe"]),
-                         "proba": round(max(s["probas"].values()), 4) if s.get("probas") else None} for s in sorties],
+        "predictions": [{"classe": s["classe"],
+                         "proba": round(max(s["probas"].values()), 4) if s["probas"] else None} for s in sorties],
     }
     if ETAT["cible"] in df.columns:
         vraies = df[ETAT["cible"]].astype(str).tolist()
         bonnes = sum(p["classe"] == v for p, v in zip(reponse["predictions"], vraies))
         reponse["verite"] = {"colonne": ETAT["cible"], "bonnes": bonnes, "total": len(vraies)}
-    if a_faire:
-        reponse.update(exemple=True, a_faire=a_faire)
     return jsonify(reponse)
 
 

@@ -1,4 +1,4 @@
-/* DataMiner : navigation, appels à l'API Flask et affichage des 6 pages. */
+/* ModSim : navigation, appels à l'API Flask et affichage des 6 pages. */
 (() => {
   "use strict";
   const $ = (s, el = document) => el.querySelector(s);

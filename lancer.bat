@@ -1,7 +1,7 @@
 @echo off
 rem Double-cliquer sur ce fichier : met le projet a jour, installe les bibliotheques et lance l'application.
 cd /d "%~dp0"
-title DataMiner
+title ModSim
 
 echo [1/3] Recuperation de la derniere version (git pull)...
 git pull --ff-only

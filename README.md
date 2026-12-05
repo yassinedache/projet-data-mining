@@ -1,10 +1,10 @@
-# DataMiner – Projet Data Mining
+# ModSim – Projet Data Mining
 
 Application web (Flask) pour importer un dataset, le visualiser, le prétraiter sans fuite de données,
 entraîner 4 classifieurs (KNN, Naïve Bayes, C4.5, CART), les évaluer, les comparer et faire des prédictions.
 
 USTHB · Master 1 HPC · Module Data Mining
-Équipe : Yacine (chef de projet), Akram, Salim, Lina, Lina2, Maria
+Équipe : Yacine (chef d'équipe), Akram, Salim, Lina, Lina2, Maria
 
 ## Lancer l'application
 
@@ -19,19 +19,6 @@ Mac / Linux : `./lancer.sh`. À la main : `pip install -r requirements.txt` puis
 - Après un `git pull` ou une modification du code, il suffit de recharger la page : le serveur redémarre tout seul.
 - ⚠️ Ne pas ouvrir `web/index.html` en double-cliquant : l'interface a besoin du serveur Flask
   (un bandeau rouge le rappelle).
-
-### Une seule fois : si vous aviez cloné le projet avant le 30/11
-
-L'historique du dépôt a été réécrit le 30/11 : `git pull` affiche « divergent branches » ou
-« unrelated histories ». Tapez une seule fois dans le dossier du projet, puis tout remarche avec `lancer.bat` :
-
-```bash
-git fetch origin
-git reset --hard origin/main
-```
-
-(`reset --hard` efface les modifications locales non poussées : copiez-les ailleurs avant si vous en avez.)
-Si `lancer.bat` affiche une erreur, envoyez la capture au groupe.
 
 ## Utiliser l'application
 

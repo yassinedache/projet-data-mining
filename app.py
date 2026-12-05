@@ -359,7 +359,7 @@ def erreur_prediction(e, ligne=None):
     """Une erreur dans predire() : le détail complet est dans le terminal, le résumé dans la page."""
     app.logger.exception("predire() a échoué")
     ou = f" (ligne {ligne} du fichier)" if ligne is not None else ""
-    return erreur(f"predire() a échoué{ou} : {type(e).__name__} : {e}. Le détail complet est dans le terminal.")
+    return erreur(f"predire() a échoué{ou} : {type(e).__name__} : {str(e).rstrip('.')}. Le détail complet est dans le terminal.")
 
 
 @app.post("/api/predire")

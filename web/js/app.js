@@ -594,7 +594,7 @@
         <div class="card apparait" style="animation-delay:200ms"><h2>Matrice de confusion</h2><div class="table-wrap">${matriceHTML(r)}</div></div>
         <div class="card apparait" style="animation-delay:280ms"><h2>Courbe ROC</h2><div class="chart-box"><canvas id="rocChart"></canvas></div></div>
       </div>
-      <div class="card apparait" style="animation-delay:360ms"><h2>${esc(r.details ? r.details.titre : "Détails du modèle")}</h2>${detailsHTML(r.details)}</div>`;
+      <div class="card apparait" style="animation-delay:360ms"><h2>${esc(r.details ? r.details.titre : "Détails du modèle")}</h2>${r.erreur_details ? `<div class="todo">${icInfo}<p>${esc(r.erreur_details)}</p></div>` : detailsHTML(r.details)}</div>`;
     $$("#resultat .kpi b[data-val]").forEach((b) => compter(b, b.dataset.val === "" ? null : Number(b.dataset.val), pct));
     chart("rocChart", configROC(r.roc.map((c, i) => ({ label: `${c.classe} (AUC ${nb(c.auc, 2)})`, c, couleur: [BLEU, VERT, ORANGE, ROUGE][i % 4] }))));
     if (r.details && r.details.type === "courbe") {

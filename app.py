@@ -314,6 +314,10 @@ def entrainer():
             resultat["details"] = module.details(modele, ETAT["split"])
         except NotImplementedError:
             resultat["details"] = None
+        except Exception as e:      # un bug dans details() ne doit pas empêcher d'entraîner le modèle
+            app.logger.exception("details() de %s a échoué", identifiant)
+            resultat["details"] = None
+            resultat["erreur_details"] = f"details() a échoué : {type(e).__name__} : {e}"
     resultat.update(modele=identifiant, nom=module.NOM, params=params)
     ETAT["resultats"][identifiant] = resultat
     return jsonify(resultat)

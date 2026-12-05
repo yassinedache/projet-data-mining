@@ -1,7 +1,9 @@
 """Prédiction d'une nouvelle ligne saisie dans le formulaire.
 
-Responsable : Lina.
+Responsable : Akram.
 """
+
+import pandas as pd
 
 
 def predire(modele, transfos, valeurs):
@@ -19,4 +21,29 @@ def predire(modele, transfos, valeurs):
     Cette fonction sert aussi quand on importe un fichier dans la page Prédiction :
     app.py l'appelle une fois par ligne du fichier.
     """
-    raise NotImplementedError("utils/prediction.py → predire() — Lina")
+    if not isinstance(valeurs, dict) or not valeurs:
+        raise ValueError("Renseignez les valeurs de la ligne à prédire.")
+
+    df = pd.DataFrame([valeurs])
+    for transformer in transfos:
+        df = transformer(df)
+
+    if len(df) != 1:
+        raise ValueError("Le prétraitement doit conserver la ligne à prédire.")
+
+    # Le formulaire ou le fichier peut présenter les attributs dans un autre ordre.
+    colonnes = getattr(modele, "feature_names_in_", None)
+    if colonnes is None:
+        colonnes = getattr(modele, "colonnes", None)
+    if colonnes is not None:
+        manquantes = [c for c in colonnes if c not in df.columns]
+        if manquantes:
+            raise ValueError("Attributs manquants après prétraitement : " + ", ".join(manquantes))
+        df = df.loc[:, list(colonnes)]
+
+    classe = modele.predict(df)[0]
+    probabilites = modele.predict_proba(df)[0]
+    return {
+        "classe": str(classe),
+        "probas": {str(c): float(p) for c, p in zip(modele.classes_, probabilites)},
+    }

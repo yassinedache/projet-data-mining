@@ -576,7 +576,7 @@
     if (det.type === "courbe") return '<div class="chart-box"><canvas id="detailChart"></canvas></div>';
     if (det.type === "image") return det.src ? `<img class="tree-img" src="${det.src}" alt="${esc(det.titre)}">`
       : '<div class="placeholder">L\'arbre de décision s\'affichera ici (image plot_tree renvoyée par details()).</div>';
-    if (det.type === "table") return `<div class="table-wrap"><table class="data">${tableau(det.colonnes, det.lignes, [1])}</table></div>`;
+    if (det.type === "table") return `<div class="table-wrap"><table class="data">${tableau(det.colonnes, det.lignes, det.colonnes.map((_, i) => i).filter((i) => det.lignes.every((l) => typeof l[i] === "number")))}</table></div>`;
     if (det.type === "texte") return `<pre class="regles">${esc(det.texte)}</pre>`;
     return "";
   }

@@ -1,4 +1,4 @@
-/* DataMiner : même design que BugPredictor (PFE), adapté au projet Data Mining. */
+/* ModSim : même design que BugPredictor (PFE), adapté au projet Data Mining. */
 :root {
   --bg: #f5f7fa; --surface: #ffffff; --surface-2: #f9fafb; --line: #e5e7eb;
   --ink: #1f2937; --text: #374151; --muted: #6b7280; --faint: #9ca3af;

@@ -3,6 +3,8 @@
 Responsable : Akram.
 """
 
+import pandas as pd
+
 
 def predire(modele, transfos, valeurs):
     """valeurs = {"colonne": valeur, ...} tel que saisi dans le formulaire.
@@ -22,10 +24,32 @@ def predire(modele, transfos, valeurs):
     Pour tester : la page Prédiction affiche directement ce que renvoie cette fonction (pas d'exemple).
     Si elle plante, la page affiche l'erreur et le terminal de lancer.bat affiche le détail complet.
 
-    Erreurs fréquentes :
-    - « could not convert string to float: 'yes' » : les transfos n'ont pas été appliquées à la ligne.
-    - « The feature names should match those that were passed during fit » : les colonnes ne sont pas
-      dans l'ordre du train -> df = df[list(modele.feature_names_in_)] juste avant predict_proba.
-    - modele.classes_ donne les classes dans le même ordre que les colonnes de predict_proba.
+    Les colonnes sont remises dans l'ordre du train (feature_names_in_ pour sklearn, colonnes pour
+    les modèles codés à la main : Naïve Bayes catégoriel et C4.5).
     """
-    raise NotImplementedError("utils/prediction.py → predire() — Akram")
+    if not isinstance(valeurs, dict) or not valeurs:
+        raise ValueError("Renseignez les valeurs de la ligne à prédire.")
+
+    df = pd.DataFrame([valeurs])
+    for transformer in transfos:
+        df = transformer(df)
+
+    if len(df) != 1:
+        raise ValueError("Le prétraitement doit conserver la ligne à prédire.")
+
+    # Le formulaire ou le fichier peut présenter les attributs dans un autre ordre.
+    colonnes = getattr(modele, "feature_names_in_", None)
+    if colonnes is None:
+        colonnes = getattr(modele, "colonnes", None)
+    if colonnes is not None:
+        manquantes = [c for c in colonnes if c not in df.columns]
+        if manquantes:
+            raise ValueError("Attributs manquants après prétraitement : " + ", ".join(manquantes))
+        df = df.loc[:, list(colonnes)]
+
+    classe = modele.predict(df)[0]
+    probabilites = modele.predict_proba(df)[0]
+    return {
+        "classe": str(classe),
+        "probas": {str(c): float(p) for c, p in zip(modele.classes_, probabilites)},
+    }

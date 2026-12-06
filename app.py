@@ -359,7 +359,7 @@ def erreur_prediction(e, ligne=None):
     """Une erreur dans predire() : le détail complet est dans le terminal, le résumé dans la page."""
     app.logger.exception("predire() a échoué")
     ou = f" (ligne {ligne} du fichier)" if ligne is not None else ""
-    return erreur(f"predire() a échoué{ou} : {type(e).__name__} : {e}. Le détail complet est dans le terminal.")
+    return erreur(f"predire() a échoué{ou} : {type(e).__name__} : {str(e).rstrip('.')}. Le détail complet est dans le terminal.")
 
 
 @app.post("/api/predire")
@@ -423,8 +423,9 @@ def predire_fichier():
                          "proba": round(max(s["probas"].values()), 4) if s["probas"] else None} for s in sorties],
     }
     if ETAT["cible"] in df.columns:
-        vraies = df[ETAT["cible"]].astype(str).tolist()
-        bonnes = sum(p["classe"] == v for p, v in zip(reponse["predictions"], vraies))
+        # comparaison sans tenir compte des majuscules/espaces (ex. « FUrnished » dans le fichier brut)
+        vraies = df[ETAT["cible"]].astype(str).str.strip().str.lower().tolist()
+        bonnes = sum(p["classe"].strip().lower() == v for p, v in zip(reponse["predictions"], vraies))
         reponse["verite"] = {"colonne": ETAT["cible"], "bonnes": bonnes, "total": len(vraies)}
     return jsonify(reponse)
 

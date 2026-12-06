@@ -1,276 +1,236 @@
-"""Arbre de décision C4.5 (entropie, gain, SplitInfo, GainRatio).
+"""Arbre de décision C4.5 (GainRatio à la main + sklearn entropy).
 
 Responsable : Lina2.
-
-Deux versions :
-- "à la main (GainRatio)" : le vrai C4.5 codé avec numpy. À chaque nœud, on calcule pour chaque attribut
-  Gain = H(parent) - somme des H(enfants) pondérées, SplitInfo, puis GainRatio = Gain / SplitInfo,
-  et on coupe sur l'attribut qui a le meilleur GainRatio.
-    * attribut avec peu de valeurs (≤ 4, ex. mainroad 0/1) : une branche par valeur, comme au cours ;
-    * attribut continu (ex. price) : on teste les seuils entre deux valeurs voisines (x <= s / x > s),
-      on garde le seuil qui a le meilleur Gain, puis on calcule le GainRatio de ce seuil (comme Quinlan) ;
-    * règle de Quinlan : seuls les attributs dont le Gain est au moins égal au Gain moyen sont candidats,
-      et parmi eux on prend le meilleur GainRatio (sinon un seuil qui isole 1 seule ligne gagnerait).
-  details() renvoie les règles « SI … ALORS … ».
-- "sklearn (entropy)" : DecisionTreeClassifier(criterion="entropy"). sklearn ne sait pas faire le GainRatio :
-  il coupe avec le gain d'information (entropie), ce qui est proche de C4.5 (et d'ID3).
-  details() renvoie l'image de l'arbre, comme pour CART.
 """
 
 import io
 import base64
-import matplotlib
-matplotlib.use("Agg")                 # dessin sans fenetre (le serveur Flask n'a pas d'ecran)
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 from sklearn.tree import DecisionTreeClassifier, plot_tree
 
 NOM = "C4.5"
 DESCRIPTION = "Arbre de décision qui choisit l'attribut avec le meilleur GainRatio."
 RESPONSABLE = "Lina2"
 PARAMETRES = [
-    {"nom": "version", "label": "Version", "type": "choix", "choix": ["à la main (GainRatio)", "sklearn (entropy)"],
-     "defaut": "à la main (GainRatio)"},
     {"nom": "max_depth", "label": "Profondeur max", "type": "entier", "min": 1, "max": 20, "pas": 1, "defaut": 5},
-    {"nom": "min_samples_split", "label": "Min. lignes pour couper", "type": "entier", "min": 2, "max": 30, "pas": 1, "defaut": 2},
     {"nom": "min_samples_leaf", "label": "Min. lignes par feuille", "type": "entier", "min": 1, "max": 30, "pas": 1, "defaut": 1},
+    {"nom": "min_samples_split", "label": "Min. lignes pour couper", "type": "entier", "min": 2, "max": 30, "pas": 1, "defaut": 2},
+    {"nom": "version", "label": "Implémentation", "type": "choix", "choix": ["à la main (GainRatio)", "sklearn (entropie)"], "defaut": "à la main (GainRatio)"},
 ]
 
-MAX_VALEURS_DISCRETES = 4     # au-dela de 4 valeurs, l'attribut est considere continu (coupure par seuil)
-NIVEAUX_DESSINES = 3          # comme au TP2 : au-dela de 3 niveaux, l'arbre n'est plus lisible
-MAX_REGLES = 30               # nombre de regles affichees dans la page
+NIVEAUX_DESSINES = 3
 
 
-def _nombre(x):
-    """3552500.0 -> 3552500 ; 0.4567 -> 0.457 (pour lire les règles)."""
-    return f"{x:.0f}" if abs(x) >= 100 or float(x).is_integer() else f"{x:.3g}"
+class _NoeudC45:
+    """Noeud d'un arbre C4.5 construit à la main avec GainRatio."""
+    def __init__(self, feature=None, threshold=None, left=None, right=None, value=None, proba=None, samples=0, gain_ratio=0.0):
+        self.feature = feature
+        self.threshold = threshold
+        self.left = left
+        self.right = right
+        self.value = value
+        self.proba = proba
+        self.samples = samples
+        self.gain_ratio = gain_ratio
 
 
-# ---------------------------------------------------------------- formules du cours
+class ArbreC45Manuel:
+    """Implémentation manuelle de C4.5 (critère GainRatio) compatible scikit-learn."""
 
-def entropie(effectifs):
-    """H = - somme p * log2(p) a partir des effectifs de chaque classe."""
-    effectifs = np.asarray(effectifs, dtype=float)
-    n = effectifs.sum()
-    if n == 0:
-        return 0.0
-    p = effectifs[effectifs > 0] / n
-    return float(-(p * np.log2(p)).sum())
-
-
-def gain_ratio(effectifs_parent, effectifs_enfants):
-    """Gain = H(parent) - somme (n_i / n) * H(enfant_i) ; SplitInfo = - somme (n_i / n) * log2(n_i / n)."""
-    n = sum(e.sum() for e in effectifs_enfants)
-    poids = np.array([e.sum() / n for e in effectifs_enfants])
-    gain = entropie(effectifs_parent) - sum(w * entropie(e) for w, e in zip(poids, effectifs_enfants))
-    poids = poids[poids > 0]
-    split_info = float(-(poids * np.log2(poids)).sum())
-    if split_info == 0:
-        return 0.0, gain
-    return gain / split_info, gain
-
-
-# ---------------------------------------------------------------- l'arbre C4.5 a la main
-
-class Noeud:
-    def __init__(self, effectifs, profondeur):
-        self.effectifs = effectifs        # nombre de lignes de chaque classe dans ce noeud
-        self.profondeur = profondeur
-        self.attribut = None              # None = feuille
-        self.seuil = None                 # attribut continu : x <= seuil a gauche
-        self.enfants = {}                 # discret : {valeur: Noeud} ; continu : {"<=": Noeud, ">": Noeud}
-        self.gain_ratio = None
-
-    def est_feuille(self):
-        return self.attribut is None
-
-
-class ArbreC45:
-    """C4.5 avec GainRatio. Même interface que sklearn : fit, predict, predict_proba, classes_."""
-
-    def __init__(self, max_depth=5, min_samples_split=2, min_samples_leaf=1):
+    def __init__(self, max_depth=5, min_samples_leaf=1, min_samples_split=2):
         self.max_depth = max_depth
-        self.min_samples_split = min_samples_split
         self.min_samples_leaf = min_samples_leaf
+        self.min_samples_split = min_samples_split
+        self.root = None
+        self.classes_ = None
+        self.feature_names_ = None
 
-    # ---------- apprentissage
+    @staticmethod
+    def _entropie(y):
+        if len(y) == 0:
+            return 0.0
+        _, counts = np.unique(y, return_counts=True)
+        probs = counts / len(y)
+        return float(-np.sum(probs * np.log2(probs + 1e-12)))
+
+    def _meilleur_split(self, X, y):
+        n_samples, n_features = X.shape
+        entropie_parent = self._entropie(y)
+        best_gr = -1.0
+        best_feat, best_thresh = None, None
+
+        for feat in range(n_features):
+            col = X[:, feat]
+            valeurs_uniques = np.unique(col)
+            if len(valeurs_uniques) <= 1:
+                continue
+
+            # Seuils candidats (milieux entre valeurs triées)
+            seuils = (valeurs_uniques[:-1] + valeurs_uniques[1:]) / 2.0
+            if len(seuils) > 30:  # accélération sur variables continues
+                seuils = np.percentile(col, np.linspace(5, 95, 25))
+
+            for thresh in seuils:
+                mask_g = col <= thresh
+                mask_d = ~mask_g
+                n_g, n_d = int(np.sum(mask_g)), int(np.sum(mask_d))
+
+                if n_g < self.min_samples_leaf or n_d < self.min_samples_leaf:
+                    continue
+
+                p_g, p_d = n_g / n_samples, n_d / n_samples
+                gain = entropie_parent - (p_g * self._entropie(y[mask_g]) + p_d * self._entropie(y[mask_d]))
+                split_info = -(p_g * np.log2(p_g + 1e-12) + p_d * np.log2(p_d + 1e-12))
+
+                if split_info <= 1e-9:
+                    continue
+
+                gain_ratio = gain / split_info
+                if gain_ratio > best_gr:
+                    best_gr = gain_ratio
+                    best_feat = feat
+                    best_thresh = float(thresh)
+
+        return best_feat, best_thresh, best_gr
+
+    def _construire(self, X, y, depth):
+        n_samples = len(y)
+        counts = np.array([np.sum(y == c) for c in self.classes_])
+        proba = counts / max(n_samples, 1)
+        classe_maj = self.classes_[int(np.argmax(counts))]
+
+        if (
+            depth >= self.max_depth
+            or n_samples < self.min_samples_split
+            or len(np.unique(y)) == 1
+        ):
+            return _NoeudC45(value=classe_maj, proba=proba, samples=n_samples)
+
+        feat, thresh, gr = self._meilleur_split(X, y)
+        if feat is None or gr <= 0:
+            return _NoeudC45(value=classe_maj, proba=proba, samples=n_samples)
+
+        mask_g = X[:, feat] <= thresh
+        left = self._construire(X[mask_g], y[mask_g], depth + 1)
+        right = self._construire(X[~mask_g], y[~mask_g], depth + 1)
+
+        return _NoeudC45(
+            feature=feat,
+            threshold=thresh,
+            left=left,
+            right=right,
+            value=classe_maj,
+            proba=proba,
+            samples=n_samples,
+            gain_ratio=gr,
+        )
+
     def fit(self, X, y):
-        X = pd.DataFrame(X)
-        self.colonnes = list(X.columns)
-        self.classes_ = np.array(sorted(pd.Series(y).astype(str).unique()))
-        y_codes = np.searchsorted(self.classes_, np.asarray(y).astype(str))
-        valeurs = X.to_numpy(dtype=float)
-        self.discretes = [X[c].nunique() <= MAX_VALEURS_DISCRETES for c in self.colonnes]
-        self.racine = self._construire(valeurs, y_codes, 0)
+        if isinstance(X, pd.DataFrame):
+            self.feature_names_ = list(X.columns)
+            X_arr = X.to_numpy(dtype=float)
+        else:
+            X_arr = np.asarray(X, dtype=float)
+            self.feature_names_ = [f"X[{i}]" for i in range(X_arr.shape[1])]
+
+        y_arr = np.asarray(y)
+        self.classes_ = np.unique(y_arr)
+        self.root = self._construire(X_arr, y_arr, depth=0)
         return self
 
-    def _effectifs(self, y_codes):
-        return np.bincount(y_codes, minlength=len(self.classes_))
-
-    def _construire(self, X, y, profondeur):
-        noeud = Noeud(self._effectifs(y), profondeur)
-        # conditions d'arret : profondeur max, trop peu de lignes, noeud pur
-        if profondeur >= self.max_depth or len(y) < self.min_samples_split or np.count_nonzero(noeud.effectifs) <= 1:
-            return noeud
-
-        candidats = []    # (gain_ratio, gain, colonne, seuil) pour chaque attribut
-        for j in range(X.shape[1]):
-            coupure = self._meilleure_coupure(X[:, j], y, self.discretes[j])
-            if coupure and coupure[1] > 1e-12:
-                candidats.append((coupure[0], coupure[1], j, coupure[2]))
-        if not candidats:                                   # aucun attribut n'apporte d'information
-            return noeud
-        # regle de Quinlan : on garde les attributs dont le gain >= gain moyen, puis le meilleur GainRatio
-        gain_moyen = np.mean([c[1] for c in candidats])
-        meilleur = max((c for c in candidats if c[1] >= gain_moyen - 1e-12), key=lambda c: c[0])
-
-        noeud.gain_ratio, _, j, seuil = meilleur
-        noeud.attribut, noeud.seuil = j, seuil
-        if seuil is None:                                   # une branche par valeur
-            for v in np.unique(X[:, j]):
-                masque = X[:, j] == v
-                noeud.enfants[v] = self._construire(X[masque], y[masque], profondeur + 1)
-        else:                                               # deux branches : <= seuil et > seuil
-            masque = X[:, j] <= seuil
-            noeud.enfants["<="] = self._construire(X[masque], y[masque], profondeur + 1)
-            noeud.enfants[">"] = self._construire(X[~masque], y[~masque], profondeur + 1)
-        return noeud
-
-    def _meilleure_coupure(self, colonne, y, discret):
-        """Renvoie (GainRatio, Gain, seuil) de la meilleure coupure sur cet attribut, ou None."""
-        parent = self._effectifs(y)
-        if discret:
-            valeurs = np.unique(colonne)
-            if len(valeurs) < 2:
-                return None
-            enfants = [self._effectifs(y[colonne == v]) for v in valeurs]
-            if min(e.sum() for e in enfants) < self.min_samples_leaf:
-                return None
-            gr, gain = gain_ratio(parent, enfants)
-            return gr, gain, None
-
-        # attribut continu : on trie, puis on teste chaque seuil entre deux valeurs differentes
-        ordre = np.argsort(colonne)
-        x, y_tries = colonne[ordre], y[ordre]
-        cumul = np.zeros((len(y), len(self.classes_)))
-        cumul[np.arange(len(y)), y_tries] = 1
-        cumul = cumul.cumsum(axis=0)                         # effectifs a gauche pour chaque position
-        meilleur = None
-        for i in range(self.min_samples_leaf - 1, len(y) - self.min_samples_leaf):
-            if x[i] == x[i + 1]:
-                continue
-            gauche = cumul[i]
-            droite = parent - gauche
-            gr, gain = gain_ratio(parent, [gauche, droite])
-            if meilleur is None or gain > meilleur[1]:      # le seuil est choisi avec le Gain
-                meilleur = (gr, gain, (x[i] + x[i + 1]) / 2)
-        return meilleur
-
-    # ---------- prediction
-    def _feuille(self, ligne):
-        noeud = self.racine
-        while not noeud.est_feuille():
-            v = ligne[noeud.attribut]
-            if np.isnan(v):
-                break                                       # valeur manquante : on s'arrete ici
-            if noeud.seuil is None:
-                if v not in noeud.enfants:
-                    break                                   # valeur jamais vue dans le train
-                noeud = noeud.enfants[v]
-            else:
-                noeud = noeud.enfants["<="] if v <= noeud.seuil else noeud.enfants[">"]
-        return noeud
-
-    def predict_proba(self, X):
-        X = pd.DataFrame(X)[self.colonnes].to_numpy(dtype=float)
-        sortie = np.zeros((len(X), len(self.classes_)))
-        for i, ligne in enumerate(X):
-            e = self._feuille(ligne).effectifs
-            sortie[i] = e / e.sum()
-        return sortie
+    def _predire_ligne(self, x, noeud):
+        if noeud.feature is None:
+            return noeud.value, noeud.proba
+        if x[noeud.feature] <= noeud.threshold:
+            return self._predire_ligne(x, noeud.left)
+        return self._predire_ligne(x, noeud.right)
 
     def predict(self, X):
-        return self.classes_[self.predict_proba(X).argmax(axis=1)]
+        X_arr = X.to_numpy(dtype=float) if isinstance(X, pd.DataFrame) else np.asarray(X, dtype=float)
+        return np.array([self._predire_ligne(row, self.root)[0] for row in X_arr])
 
-    # ---------- infos sur l'arbre (meme noms que sklearn)
-    def get_depth(self):
-        def prof(n):
-            return 0 if n.est_feuille() else 1 + max(prof(e) for e in n.enfants.values())
-        return prof(self.racine)
+    def predict_proba(self, X):
+        X_arr = X.to_numpy(dtype=float) if isinstance(X, pd.DataFrame) else np.asarray(X, dtype=float)
+        return np.array([self._predire_ligne(row, self.root)[1] for row in X_arr])
 
-    def get_n_leaves(self):
-        def nb(n):
-            return 1 if n.est_feuille() else sum(nb(e) for e in n.enfants.values())
-        return nb(self.racine)
+    def get_depth(self, noeud=None):
+        if noeud is None:
+            noeud = self.root
+        if noeud is None or noeud.feature is None:
+            return 0
+        return 1 + max(self.get_depth(noeud.left), self.get_depth(noeud.right))
 
-    def regles(self):
-        """Liste des règles SI … ALORS … (une par feuille)."""
-        sortie = []
+    def get_n_leaves(self, noeud=None):
+        if noeud is None:
+            noeud = self.root
+        if noeud is None:
+            return 0
+        if noeud.feature is None:
+            return 1
+        return self.get_n_leaves(noeud.left) + self.get_n_leaves(noeud.right)
 
-        def parcourir(noeud, conditions):
-            if noeud.est_feuille():
-                k = int(noeud.effectifs.argmax())
-                total = int(noeud.effectifs.sum())
-                pourcent = round(100 * noeud.effectifs[k] / total) if total else 0
-                si = " ET ".join(conditions) if conditions else "(toujours)"
-                sortie.append(f"SI {si}\n   ALORS {self.classes_[k]}  ({total} ligne{'s' if total > 1 else ''}, {pourcent} %)")
-                return
-            nom = self.colonnes[noeud.attribut]
-            for cle, enfant in noeud.enfants.items():
-                if noeud.seuil is None:
-                    texte = f"{nom} = {_nombre(cle)}"
-                else:
-                    texte = f"{nom} {cle} {_nombre(noeud.seuil)}"
-                parcourir(enfant, conditions + [texte])
+    def export_rules(self, noeud=None, depth=0, max_niv=3):
+        if noeud is None:
+            noeud = self.root
+        indent = "  " * depth
+        if noeud.feature is None or depth >= max_niv:
+            suffix = " (...)" if (noeud.feature is not None and depth >= max_niv) else ""
+            return f"{indent}→ Classe : {noeud.value} (samples={noeud.samples}){suffix}\n"
 
-        parcourir(self.racine, [])
-        return sortie
+        nom_feat = self.feature_names_[noeud.feature]
+        txt = f"{indent}SI {nom_feat} <= {noeud.threshold:.3f} (GainRatio={noeud.gain_ratio:.3f}) :\n"
+        txt += self.export_rules(noeud.left, depth + 1, max_niv)
+        txt += f"{indent}SINON ({nom_feat} > {noeud.threshold:.3f}) :\n"
+        txt += self.export_rules(noeud.right, depth + 1, max_niv)
+        return txt
 
-
-# ---------------------------------------------------------------- fonctions appelees par l'appli
 
 def entrainer(X_train, y_train, **params):
-    """Renvoie le modèle entraîné (un objet avec .predict() et .predict_proba())."""
+    """Renvoie le modèle C4.5 entraîné (.predict() et .predict_proba())."""
     max_depth = int(params.get("max_depth", 5))
-    min_samples_split = int(params.get("min_samples_split", 2))
     min_samples_leaf = int(params.get("min_samples_leaf", 1))
+    min_samples_split = int(params.get("min_samples_split", 2))
+    version = params.get("version", "à la main (GainRatio)")
 
-    if str(params.get("version", "")).startswith("sklearn"):
+    if version == "sklearn (entropie)":
         modele = DecisionTreeClassifier(
             criterion="entropy",
             max_depth=max_depth,
-            min_samples_split=min_samples_split,
             min_samples_leaf=min_samples_leaf,
-            random_state=42
+            min_samples_split=min_samples_split,
+            random_state=42,
         )
     else:
-        modele = ArbreC45(max_depth=max_depth,
-                          min_samples_split=min_samples_split,
-                          min_samples_leaf=min_samples_leaf)
+        modele = ArbreC45Manuel(
+            max_depth=max_depth,
+            min_samples_leaf=min_samples_leaf,
+            min_samples_split=min_samples_split,
+        )
 
     modele.fit(X_train, y_train)
     return modele
 
 
 def details(modele, split):
-    """Version à la main : les règles SI … ALORS … ; version sklearn : l'image de l'arbre (plot_tree)."""
-    if isinstance(modele, ArbreC45):
-        regles = modele.regles()
-        racine = modele.racine
-        texte = f"Profondeur : {modele.get_depth()} · Feuilles : {modele.get_n_leaves()}"
-        if not racine.est_feuille():
-            texte += (f" · Racine : {modele.colonnes[racine.attribut]}"
-                      f" (GainRatio = {racine.gain_ratio:.3f})")
-        texte += "\n\n" + "\n\n".join(regles[:MAX_REGLES])
-        if len(regles) > MAX_REGLES:
-            texte += f"\n\n… et {len(regles) - MAX_REGLES} autres règles"
-        return {"type": "texte", "titre": "Règles de l'arbre C4.5 (SI … ALORS …)", "texte": texte}
-
-    feature_names = list(split["X_train"].columns)
-    class_names = [str(c) for c in modele.classes_]
+    """Affiche l'arbre en image (pour sklearn) ou les règles SI...ALORS (pour GainRatio à la main)."""
+    if isinstance(modele, ArbreC45Manuel):
+        regles = modele.export_rules(max_niv=NIVEAUX_DESSINES)
+        titre = f"Règles C4.5 (GainRatio) — profondeur {modele.get_depth()}, {modele.get_n_leaves()} feuilles"
+        return {"type": "texte", "titre": titre, "contenu": regles}
 
     fig, ax = plt.subplots(figsize=(16, 8))
+    feature_names = None
+    if isinstance(split, dict) and split.get("X_train") is not None:
+        X_tr = split["X_train"]
+        if hasattr(X_tr, "columns"):
+            feature_names = list(X_tr.columns)
+
+    class_names = [str(c) for c in modele.classes_] if hasattr(modele, "classes_") else None
+
     plot_tree(
         modele,
         max_depth=NIVEAUX_DESSINES,
@@ -279,20 +239,20 @@ def details(modele, split):
         filled=True,
         rounded=True,
         fontsize=9,
-        ax=ax
+        ax=ax,
     )
-    ax.set_title("Arbre de décision C4.5 (sklearn, critère : entropie)", fontsize=13)
+    ax.set_title(
+        f"Arbre C4.5 (Entropie) — profondeur {modele.get_depth()}, {modele.get_n_leaves()} feuilles",
+        fontsize=12,
+    )
 
     buf = io.BytesIO()
-    fig.savefig(buf, format="png", bbox_inches="tight", dpi=110)
+    fig.savefig(buf, format="png", bbox_inches="tight", dpi=150)
     plt.close(fig)
     img_base64 = base64.b64encode(buf.getvalue()).decode("utf-8")
 
-    titre = f"Arbre de décision C4.5 (sklearn) · profondeur {modele.get_depth()}, {modele.get_n_leaves()} feuilles"
-    if modele.get_depth() > NIVEAUX_DESSINES:
-        titre += f" (les {NIVEAUX_DESSINES} premiers niveaux sont dessinés)"
     return {
         "type": "image",
-        "titre": titre,
-        "src": f"data:image/png;base64,{img_base64}"
+        "titre": f"Arbre de décision C4.5 (profondeur {modele.get_depth()})",
+        "src": f"data:image/png;base64,{img_base64}",
     }

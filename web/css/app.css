@@ -180,6 +180,8 @@ input[type="range"] { width: 100%; accent-color: var(--blue); }
 .matrice .axe { color: var(--faint); font-size: 12px; font-weight: 600; }
 .placeholder { display: grid; place-items: center; text-align: center; min-height: 220px; border: 2px dashed var(--line); border-radius: 12px; color: var(--muted); font-size: 14.5px; padding: 20px; }
 .tree-img { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+.regles-bloc { margin-top: 16px; }
+.regles-bloc summary { cursor: pointer; color: var(--blue); font-weight: 600; font-size: 14px; margin-bottom: 10px; }
 .regles { white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; background: var(--surface-2); border-radius: 10px; padding: 14px; margin: 0; }
 .table-wrap { overflow-x: auto; }
 table.data { width: 100%; border-collapse: collapse; font-size: 14px; }

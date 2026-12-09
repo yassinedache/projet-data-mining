@@ -26,6 +26,8 @@ import numpy as np
 import pandas as pd
 from sklearn.tree import DecisionTreeClassifier, plot_tree
 
+from utils import dessin_arbre
+
 NOM = "C4.5"
 DESCRIPTION = "Arbre de décision qui choisit l'attribut avec le meilleur GainRatio."
 RESPONSABLE = "Lina2"
@@ -227,85 +229,23 @@ class ArbreC45:
         parcourir(self.racine, [])
         return sortie
 
+    def en_noeuds(self):
+        """L'arbre sous forme de nœuds simples, pour utils/dessin_arbre.py."""
+        def convertir(noeud):
+            if noeud.est_feuille():
+                return {"effectifs": noeud.effectifs, "attribut": None, "mesure": None, "enfants": []}
+            nom = self.colonnes[noeud.attribut]
+            if noeud.seuil is None:
+                enfants = [(f"= {_nombre(v)}", convertir(e)) for v, e in noeud.enfants.items()]
+            else:
+                enfants = [(f"{cle} {_nombre(noeud.seuil)}", convertir(e)) for cle, e in noeud.enfants.items()]
+            return {"effectifs": noeud.effectifs, "attribut": nom,
+                    "mesure": f"GainRatio = {noeud.gain_ratio:.3f}", "enfants": enfants}
+        return convertir(self.racine)
+
     def dessiner(self, niveaux=NIVEAUX_DESSINES):
-        """Dessine l'arbre (les premiers niveaux) avec matplotlib et renvoie l'image en base64.
-
-        Chaque nœud est une boîte : attribut choisi + GainRatio pour un nœud interne, classe prédite pour une
-        feuille, avec le nombre de lignes. La couleur est celle de la classe majoritaire : plus la boîte est
-        foncée, plus le nœud est pur. Les branches portent la condition (<= seuil, > seuil ou = valeur).
-        """
-        couleurs = plt.get_cmap("tab10").colors
-        k = len(self.classes_)
-
-        # 1. position de chaque nœud : les feuilles dessinées sont placées de gauche à droite,
-        #    un nœud interne est au milieu de ses enfants
-        positions, aretes = {}, []
-        compteur = [0]
-
-        def placer(noeud, profondeur):
-            coupe = not noeud.est_feuille() and profondeur >= niveaux    # nœud non développé dans le dessin
-            if noeud.est_feuille() or coupe:
-                x = compteur[0]
-                compteur[0] += 1
-            else:
-                xs = []
-                for cle, enfant in noeud.enfants.items():
-                    xs.append(placer(enfant, profondeur + 1))
-                    condition = (f"= {_nombre(cle)}" if noeud.seuil is None else f"{cle} {_nombre(noeud.seuil)}")
-                    aretes.append((id(noeud), id(enfant), condition))
-                x = (min(xs) + max(xs)) / 2
-            positions[id(noeud)] = (x, -profondeur, noeud, coupe)
-            return x
-
-        placer(self.racine, 0)
-        n_feuilles = compteur[0]
-        profondeur_dessinee = -min(p[1] for p in positions.values())
-
-        largeur = min(max(8, 2.3 * n_feuilles), 30)
-        hauteur = max(3.5, 2.3 * (profondeur_dessinee + 1))
-        fig, ax = plt.subplots(figsize=(largeur, hauteur))
-        ax.axis("off")
-
-        # 2. les branches avec leur condition
-        for parent, enfant, condition in aretes:
-            x1, y1 = positions[parent][:2]
-            x2, y2 = positions[enfant][:2]
-            ax.plot([x1, x2], [y1 - 0.18, y2 + 0.18], color="#9aa0a6", lw=1.2, zorder=1)
-            ax.text((x1 + x2) / 2, (y1 + y2) / 2, condition, ha="center", va="center", fontsize=8.5,
-                    color="#3c4043", zorder=3,
-                    bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none"))
-
-        # 3. les boîtes
-        for x, y, noeud, coupe in positions.values():
-            e = noeud.effectifs
-            total = int(e.sum())
-            c = int(e.argmax())
-            purete = e[c] / total if total else 0
-            intensite = (purete - 1 / k) / (1 - 1 / k) if k > 1 else 1      # 0 = mélangé, 1 = pur
-            fond = tuple(1 - (1 - v) * (0.15 + 0.6 * intensite) for v in couleurs[c % 10])
-            if noeud.est_feuille() or coupe:
-                texte = f"{self.classes_[c]}\n{total} ligne{'s' if total > 1 else ''} · {round(100 * purete)} %"
-                if coupe:
-                    texte += "\n(suite …)"
-            else:
-                texte = (f"{self.colonnes[noeud.attribut]}\nGainRatio = {noeud.gain_ratio:.3f}\n"
-                         f"{total} ligne{'s' if total > 1 else ''} · {self.classes_[c]}")
-            ax.text(x, y, texte, ha="center", va="center", fontsize=9, zorder=4,
-                    fontweight="bold" if noeud.est_feuille() else "normal",
-                    bbox=dict(boxstyle="round,pad=0.45", fc=fond, ec=couleurs[c % 10],
-                              lw=1.4, ls="--" if coupe else "-"))
-
-        ax.set_xlim(-0.7, n_feuilles - 0.3)
-        ax.set_ylim(-profondeur_dessinee - 0.6, 0.6)
-        # légende : une couleur par classe
-        for i, classe in enumerate(self.classes_):
-            ax.scatter([], [], s=90, marker="s", color=couleurs[i % 10], label=str(classe))
-        ax.legend(loc="upper left", bbox_to_anchor=(0, 1.08), ncol=min(k, 6), frameon=False, fontsize=9)
-
-        buf = io.BytesIO()
-        fig.savefig(buf, format="png", bbox_inches="tight", dpi=110)
-        plt.close(fig)
-        return base64.b64encode(buf.getvalue()).decode("utf-8")
+        """Image de l'arbre (les premiers niveaux), en base64 : voir utils/dessin_arbre.py."""
+        return dessin_arbre.dessiner(self.en_noeuds(), list(self.classes_), niveaux)
 
 
 # ---------------------------------------------------------------- fonctions appelees par l'appli

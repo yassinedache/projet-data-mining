@@ -49,8 +49,8 @@ Chaque page a un bouton **« Continuer »** en bas, qui se débloque quand l'ét
 | --- | --- | --- | --- |
 | KNN | `modeles/knn.py` | k plus proches voisins (k, distance euclidienne ou manhattan, poids des voisins) | Courbe accuracy en fonction de k (validation croisée sur le train) |
 | Naïve Bayes | `modeles/naive_bayes.py` | GaussianNB, ou CategoricalNB avec découpage en intervalles appris sur le train | Probabilités a priori des classes |
-| C4.5 | `modeles/c45.py` | Version codée à la main (entropie, Gain, SplitInfo, GainRatio, règle de Quinlan) ou version sklearn (entropie) | Règles SI … ALORS … (à la main) ou image de l'arbre (sklearn) |
-| CART | `modeles/cart.py` | Arbre binaire avec l'indice de Gini (profondeur, min. lignes par feuille, élagage) | Image de l'arbre (3 premiers niveaux) |
+| C4.5 | `modeles/c45.py` | Version codée à la main (entropie, Gain, SplitInfo, GainRatio, règle de Quinlan) ou version sklearn (entropie) | Dessin de l'arbre (3 premiers niveaux) + règles SI … ALORS … (à la main), ou image plot_tree (sklearn) |
+| CART | `modeles/cart.py` | Arbre binaire avec l'indice de Gini (profondeur, min. lignes par feuille, élagage) | Dessin de l'arbre (3 premiers niveaux) + règles SI … ALORS … |
 
 Résultats sur le dataset d'exemple (housing, cible `furnishingstatus`, 3 classes, 30 % de test) :
 accuracy entre 0,45 et 0,50 selon le modèle et le prétraitement, comme au TP2.
@@ -66,6 +66,7 @@ projet-data-mining/
 │   ├── pretraitement.py    # étapes du prétraitement (TP1) + découpage train/test
 │   ├── evaluation.py       # métriques, matrice de confusion, courbes ROC
 │   ├── prediction.py       # prédiction d'une nouvelle ligne
+│   ├── dessin_arbre.py     # dessin des arbres et règles SI … ALORS … (C4.5 et CART)
 │   └── exemples.py         # résultats d'exemple si une fonction n'est pas encore codée
 ├── modeles/                # knn.py, naive_bayes.py, c45.py, cart.py
 ├── tests/test_knn.py       # tests du KNN

@@ -3,12 +3,10 @@
 Responsable : Maria.
 """
 
-import io
-import base64
-import matplotlib
-matplotlib.use("Agg")                 # dessin sans fenetre (le serveur Flask n'a pas d'ecran)
-import matplotlib.pyplot as plt
-from sklearn.tree import DecisionTreeClassifier, plot_tree
+import numpy as np
+from sklearn.tree import DecisionTreeClassifier
+
+from utils import dessin_arbre
 
 NOM = "CART"
 DESCRIPTION = "Arbre binaire qui choisit la coupure avec le plus petit indice de Gini."
@@ -20,6 +18,7 @@ PARAMETRES = [
 ]
 
 NIVEAUX_DESSINES = 3                  # comme au TP2 : au-dela de 3 niveaux, l'arbre n'est plus lisible
+MAX_REGLES = 30                       # nombre de regles affichees dans la page
 
 
 def entrainer(X_train, y_train, **params):
@@ -39,34 +38,48 @@ def entrainer(X_train, y_train, **params):
     return modele
 
 
+def en_noeuds(modele, colonnes):
+    """L'arbre sklearn (modele.tree_) sous forme de nœuds simples, pour utils/dessin_arbre.py.
+
+    tree_.children_left / children_right : numéro des enfants (-1 = feuille), tree_.feature : attribut testé,
+    tree_.threshold : seuil (x <= seuil à gauche), tree_.impurity : indice de Gini du nœud,
+    tree_.value : proportion de chaque classe, tree_.n_node_samples : nombre de lignes du nœud.
+    """
+    arbre = modele.tree_
+
+    def convertir(i):
+        effectifs = np.round(arbre.value[i][0] / arbre.value[i][0].sum() * arbre.n_node_samples[i]).astype(int)
+        gauche, droite = arbre.children_left[i], arbre.children_right[i]
+        if gauche == -1:                                   # feuille
+            return {"effectifs": effectifs, "attribut": None, "mesure": None, "enfants": []}
+        seuil = dessin_arbre.nombre(arbre.threshold[i])
+        return {"effectifs": effectifs, "attribut": colonnes[arbre.feature[i]],
+                "mesure": f"Gini = {arbre.impurity[i]:.3f}",
+                "enfants": [(f"<= {seuil}", convertir(gauche)), (f"> {seuil}", convertir(droite))]}
+
+    return convertir(0)
+
+
 def details(modele, split):
-    """Génère l'image de l'arbre de décision (plot_tree) en base64."""
-    feature_names = list(split["X_train"].columns)      # split = {"X_train", "X_test", "y_train", "y_test"}
-    class_names = [str(c) for c in modele.classes_]
+    """Le dessin de l'arbre (3 premiers niveaux) + toutes les règles SI … ALORS …"""
+    colonnes = list(split["X_train"].columns)      # split = {"X_train", "X_test", "y_train", "y_test"}
+    classes = [str(c) for c in modele.classes_]
+    racine = en_noeuds(modele, colonnes)
 
-    fig, ax = plt.subplots(figsize=(16, 8))
-    plot_tree(
-        modele,
-        max_depth=NIVEAUX_DESSINES,
-        feature_names=feature_names,
-        class_names=class_names,
-        filled=True,
-        rounded=True,
-        fontsize=9,
-        ax=ax
-    )
-    ax.set_title("Arbre de décision CART (Critère : Gini)", fontsize=13)
+    regles = dessin_arbre.regles(racine, classes)
+    texte = f"Profondeur : {modele.get_depth()} · Feuilles : {modele.get_n_leaves()}"
+    if racine["attribut"]:
+        texte += f" · Racine : {racine['attribut']} ({racine['mesure']})"
+    texte += "\n\n" + "\n\n".join(regles[:MAX_REGLES])
+    if len(regles) > MAX_REGLES:
+        texte += f"\n\n… et {len(regles) - MAX_REGLES} autres règles"
 
-    buf = io.BytesIO()
-    fig.savefig(buf, format="png", bbox_inches="tight", dpi=110)
-    plt.close(fig)
-    img_base64 = base64.b64encode(buf.getvalue()).decode("utf-8")
-
-    titre = f"Arbre de décision CART · profondeur {modele.get_depth()}, {modele.get_n_leaves()} feuilles"
+    titre = "Arbre CART (indice de Gini)"
     if modele.get_depth() > NIVEAUX_DESSINES:
-        titre += f" (les {NIVEAUX_DESSINES} premiers niveaux sont dessinés)"
+        titre += f" · {NIVEAUX_DESSINES} premiers niveaux dessinés (toutes les règles en dessous)"
     return {
         "type": "image",
         "titre": titre,
-        "src": f"data:image/png;base64,{img_base64}"
+        "src": f"data:image/png;base64,{dessin_arbre.dessiner(racine, classes, NIVEAUX_DESSINES)}",
+        "texte": texte
     }

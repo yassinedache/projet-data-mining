@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ModSim | Prétraitement et classification</title>
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/app.css?v=24">
+<link rel="stylesheet" href="css/app.css?v=25">
 </head>
 <body>
 <header class="top">
@@ -162,6 +162,7 @@
           <div class="etape-head"><div class="etape-titre"><span class="step-num" id="decoupageNum">5</span><h2>Découpage train / test</h2></div><div class="row"><span class="owner">Akram</span></div></div>
           <div id="decoupageCorps">
             <p class="etape-aide">Les traitements suivants apprennent sur le train seulement, puis sont appliqués au test : c'est ce qui évite la fuite de données.</p>
+            <div id="decoupageSuggestion"></div>
             <div class="settings two mt">
               <label class="slider"><span>Part du test<output id="testOut">30 %</output></span><input type="range" id="testPct" min="10" max="50" step="5" value="30"></label>
               <label class="field"><span>Graine (random_state)</span><input type="number" id="graine" value="42" min="0"></label>
@@ -285,6 +286,6 @@
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="vendor/chart.umd.min.js"></script>
-<script src="js/app.js?v=24"></script>
+<script src="js/app.js?v=25"></script>
 </body>
 </html>

@@ -37,6 +37,8 @@ Chaque page a un bouton **« Continuer »** en bas, qui se débloque quand l'ét
      → doublons après le remplacement → valeurs aberrantes (IQR) → normalisation → encodage.
 
    Les colonnes à traiter sont cochées automatiquement selon la méthode choisie.
+   Chaque étape affiche une **💡 Suggestion** calculée sur les données (méthode, colonnes et pourquoi) ;
+   « Utiliser la suggestion » remplit les choix, puis on clique sur « Appliquer ».
 4. **Classification** : choisir un modèle, régler ses paramètres, l'entraîner. On voit l'accuracy, la précision,
    le rappel, le F1, l'AUC, l'accuracy sur le train, la matrice de confusion, la courbe ROC et les détails du modèle.
 5. **Évaluation** : tableau comparatif des modèles entraînés, meilleur modèle (F1) et courbes ROC superposées.
@@ -64,6 +66,7 @@ projet-data-mining/
 ├── utils/
 │   ├── chargement.py       # import CSV / Excel / ARFF + résumé pour la page Données
 │   ├── pretraitement.py    # étapes du prétraitement (TP1) + découpage train/test
+│   ├── suggestions.py      # suggestion (méthode, colonnes, explication) pour chaque étape
 │   ├── evaluation.py       # métriques, matrice de confusion, courbes ROC
 │   ├── prediction.py       # prédiction d'une nouvelle ligne
 │   ├── dessin_arbre.py     # dessin des arbres et règles SI … ALORS … (C4.5 et CART)

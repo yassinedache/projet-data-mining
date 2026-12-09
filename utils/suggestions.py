@@ -1,0 +1,320 @@
+"""Suggestions pour chaque étape du prétraitement.
+
+Responsable : Yacine.
+
+Pour l'étape en cours, on regarde les données (avant le découpage : tout le dataset ; après : le TRAIN seulement,
+pour ne rien apprendre du test) et on propose une méthode et des colonnes, avec une explication simple.
+L'utilisateur reste libre : la suggestion coche seulement les cases, c'est lui qui clique sur « Appliquer ».
+
+suggerer() renvoie :
+    {"titre": "phrase courte",
+     "methode": "mediane" | None,          # méthode conseillée (None : l'étape n'a pas de méthode)
+     "colonnes": ["price", ...],           # colonnes conseillées
+     "raisons": ["price : ...", ...],      # pourquoi, colonne par colonne
+     "passer": False}                      # True : rien à faire, on conseille de passer l'étape
+"""
+
+import numpy as np
+import pandas as pd
+
+from utils.chargement import est_numerique, nombres_en_texte, valeurs_en_double
+from utils.dessin_arbre import nombre as _n
+
+SEUIL_MANQUANTES_COLONNE = 0.5     # plus de 50 % de vide : la colonne n'apporte presque rien
+SEUIL_SUPPRESSION_LIGNES = 0.05    # moins de 5 % de lignes touchées : on peut les supprimer sans perdre grand-chose
+SEUIL_ASYMETRIE = 1.0              # |skewness| > 1 : distribution asymétrique, la médiane résiste mieux que la moyenne
+SEUIL_REDONDANCE = 0.98            # corrélation > 0,98 : deux colonnes disent la même chose
+MAX_ONEHOT = 10                    # au-delà de 10 catégories, le One-Hot crée trop de colonnes
+MIN_VALEURS_CONTINUES = 6          # 5 valeurs ou moins (ex. étages 1 à 4) : pas de valeur aberrante, ce sont des catégories
+
+
+def _pct(n, total):
+    return f"{round(100 * n / total)} %" if total else "0 %"
+
+
+def _rien(titre, raison=None):
+    return {"titre": titre, "methode": None, "colonnes": [], "raisons": [raison] if raison else [], "passer": True}
+
+
+def _numeriques(df, cible):
+    return [c for c in df.columns if c != cible and est_numerique(df[c])]
+
+
+def _categorielles(df, cible):
+    return [c for c in df.columns if c != cible and not est_numerique(df[c])]
+
+
+def _iqr(serie):
+    q1, q3 = serie.quantile(.25), serie.quantile(.75)
+    return q1, q3, q3 - q1
+
+
+def _a_des_extremes(serie):
+    """Vrai si la colonne a des valeurs hors des bornes Q1 - 1,5 x IQR et Q3 + 1,5 x IQR."""
+    q1, q3, iqr = _iqr(serie)
+    return iqr > 0 and bool(((serie < q1 - 1.5 * iqr) | (serie > q3 + 1.5 * iqr)).any())
+
+
+# ---------------------------------------------------------------- traitement simple
+
+def _types(df, cible, deja):
+    cols = [c for c in _categorielles(df, cible) if c not in deja and nombres_en_texte(df[c])]
+    if not cols:
+        return _rien("Aucune colonne de nombres enregistrés comme du texte : vous pouvez passer cette étape.")
+    raisons = []
+    for c in cols:
+        exemple = df[c].dropna().astype(str).iloc[0]
+        raisons.append(f"{c} : les valeurs sont des nombres écrits comme du texte (ex. {exemple}). "
+                       "Tant qu'elles sont du texte, on ne peut ni calculer une moyenne ni les donner à un modèle.")
+    return {"titre": f"Convertir {len(cols)} colonne{'s' if len(cols) > 1 else ''} en nombres",
+            "methode": "numerique", "colonnes": cols, "raisons": raisons, "passer": False}
+
+
+def _colonnes(df, cible, deja):
+    n = len(df)
+    raisons, cols = [], []
+    for c in df.columns:
+        if c == cible or c in deja:
+            continue
+        s = df[c]
+        nom = str(c).lower()
+        if nom.startswith("unnamed") or nom in ("index", "id", "identifiant"):
+            cols.append(c); raisons.append(f"{c} : c'est un index ou un identifiant (numéro de ligne), "
+                                            "il ne dit rien sur la classe.")
+        elif s.nunique(dropna=True) <= 1:
+            cols.append(c); raisons.append(f"{c} : la même valeur partout, elle ne permet de distinguer aucune classe.")
+        elif s.isna().mean() > SEUIL_MANQUANTES_COLONNE:
+            cols.append(c); raisons.append(f"{c} : {_pct(s.isna().sum(), n)} de valeurs manquantes, "
+                                            "trop peu d'information pour la garder.")
+        elif not est_numerique(s) and s.nunique() == s.notna().sum() and s.nunique() > 20:
+            cols.append(c); raisons.append(f"{c} : une valeur différente sur chaque ligne (comme un nom ou un code), "
+                                            "le modèle ne peut rien en apprendre.")
+        elif est_numerique(s) and s.is_monotonic_increasing and s.nunique() == n and n > 20:
+            cols.append(c); raisons.append(f"{c} : les valeurs augmentent de 1 en 1 sur chaque ligne, "
+                                            "c'est un numéro de ligne.")
+
+    # colonnes redondantes : presque parfaitement corrélées à une autre (ex. price_annuel = price × 12)
+    restantes = [c for c in _numeriques(df, cible) if c not in cols and c not in deja]
+    if len(restantes) > 1:
+        corr = df[restantes].astype(float).corr().abs()
+        for i, a in enumerate(restantes):
+            for b in restantes[i + 1:]:
+                if b not in cols and a not in cols and corr.loc[a, b] > SEUIL_REDONDANCE:
+                    cols.append(b)
+                    raisons.append(f"{b} : corrélation de {corr.loc[a, b]:.2f} avec {a}, les deux colonnes disent "
+                                   f"la même chose. On garde {a} et on supprime {b}.")
+    if not cols:
+        return _rien("Aucun attribut inutile repéré : vous pouvez passer cette étape.",
+                     "Pas d'index, d'identifiant, de colonne constante ou de colonne en double.")
+    return {"titre": f"Supprimer {len(cols)} attribut{'s' if len(cols) > 1 else ''} non significatif"
+                     f"{'s' if len(cols) > 1 else ''}",
+            "methode": None, "colonnes": cols, "raisons": raisons, "passer": False}
+
+
+def _doublons(df, cible, deja):
+    n = int(df.duplicated().sum())
+    if not n:
+        return _rien("Aucune ligne en double : vous pouvez passer cette étape.")
+    return {"titre": f"Supprimer {n} ligne{'s' if n > 1 else ''} en double", "methode": None, "colonnes": [],
+            "raisons": [f"{n} ligne{'s' if n > 1 else ''} identique{'s' if n > 1 else ''} à une autre "
+                        f"({_pct(n, len(df))} du dataset). Une ligne répétée compte deux fois pendant "
+                        "l'apprentissage, et si une copie part dans le test, le modèle a déjà vu la réponse."],
+            "passer": False}
+
+
+def _categories(df, cible, deja):
+    cols = [c for c in df.columns if c not in deja and not est_numerique(df[c]) and valeurs_en_double(df[c])]
+    if not cols:
+        return _rien("Les valeurs catégorielles sont déjà écrites de la même façon : vous pouvez passer cette étape.")
+    raisons = []
+    for c in cols:
+        s = df[c].dropna().astype(str)
+        groupes = s.groupby(s.str.strip().str.lower()).unique()
+        exemple = next(sorted(v) for v in groupes if len(v) > 1)
+        raisons.append(f"{c} : {' / '.join(f'« {v} »' for v in exemple[:3])} sont la même catégorie écrite autrement"
+                       f"{' (c’est la classe cible)' if c == cible else ''}. Sinon le modèle les compte comme "
+                       "des catégories différentes.")
+    return {"titre": "Mettre en minuscules les catégories écrites de plusieurs façons", "methode": "minuscules",
+            "colonnes": cols, "raisons": raisons, "passer": False}
+
+
+def decoupage(df, cible):
+    """Suggestion pour le découpage train / test : la part du test selon la taille du dataset."""
+    n = len(df)
+    plus_petite = int(df[cible].value_counts().min()) if cible in df.columns and df[cible].notna().any() else 0
+    test = 30 if n < 1000 else 20
+    raisons = [f"{n} lignes : avec {test} % de test, il reste {n - round(n * test / 100)} lignes pour apprendre et "
+               f"{round(n * test / 100)} lignes pour évaluer. "
+               + ("Sur un petit dataset, on garde 30 % pour que le test soit assez grand."
+                  if test == 30 else "Sur un grand dataset, 20 % de test suffisent.")]
+    if plus_petite:
+        raisons.append(f"La classe la plus rare a {plus_petite} lignes : le découpage est stratifié "
+                       "(même proportion de chaque classe dans le train et le test).")
+    raisons.append("Gardez la même graine (42) pour retrouver le même découpage et comparer les modèles.")
+    return {"titre": f"{test} % de test, graine 42", "test": test, "graine": 42, "raisons": raisons}
+
+
+# ---------------------------------------------------------------- après le découpage (sur le train)
+
+def _manquantes(df, cible, deja):
+    X = df.drop(columns=[cible], errors="ignore")
+    cols = [c for c in X.columns if c not in deja and X[c].isna().any()]
+    if not cols:
+        return _rien("Aucune valeur manquante dans le train : vous pouvez passer cette étape.")
+    lignes = int(X[cols].isna().any(axis=1).sum())
+    raisons = []
+    if lignes / len(X) <= SEUIL_SUPPRESSION_LIGNES:
+        methode = "supprimer"
+        titre = f"Supprimer les {lignes} lignes incomplètes ({_pct(lignes, len(X))} du train)"
+        raisons.append(f"Seulement {lignes} ligne{'s' if lignes > 1 else ''} sur {len(X)} "
+                       f"{'ont' if lignes > 1 else 'a'} un vide : on les supprime sans perdre grand-chose, "
+                       "et on n'invente aucune valeur.")
+    else:
+        methode = "auto"
+        titre = "Remplacer : médiane (numériques) et mode (catégoriels)"
+        raisons.append(f"{lignes} lignes sur {len(X)} ({_pct(lignes, len(X))}) ont un vide : les supprimer ferait "
+                       "perdre trop de données, on remplace plutôt les vides.")
+    si = "Si vous préférez remplacer — " if methode == "supprimer" else ""
+    for c in cols:
+        n = int(X[c].isna().sum())
+        if est_numerique(X[c]):
+            asym = float(X[c].astype(float).skew())
+            if abs(asym) > SEUIL_ASYMETRIE:
+                raisons.append(f"{si}{c} : {n} vide{'s' if n > 1 else ''}, distribution asymétrique (skewness {asym:.1f}) : "
+                               "la médiane est meilleure que la moyenne, qui est tirée par les valeurs extrêmes.")
+            else:
+                raisons.append(f"{si}{c} : {n} vide{'s' if n > 1 else ''}, distribution plutôt symétrique "
+                               f"(skewness {asym:.1f}) : médiane et moyenne sont proches, les deux conviennent.")
+        else:
+            mode = X[c].mode()
+            raisons.append(f"{si}{c} : {n} vide{'s' if n > 1 else ''}, attribut catégoriel : on prend le mode, la valeur "
+                           f"la plus fréquente{f' ({mode.iloc[0]})' if len(mode) else ''}.")
+    return {"titre": titre, "methode": methode, "colonnes": cols, "raisons": raisons, "passer": False}
+
+
+def _doublons_apres(df, cible, deja):
+    n = int(df.duplicated().sum())
+    if not n:
+        return _rien("Aucune ligne devenue identique après le remplacement : vous pouvez passer cette étape.")
+    return {"titre": f"Supprimer {n} ligne{'s' if n > 1 else ''} devenue{'s' if n > 1 else ''} identique"
+                     f"{'s' if n > 1 else ''}", "methode": None, "colonnes": [],
+            "raisons": [f"Après le remplacement des vides, {n} ligne{'s' if n > 1 else ''} du train "
+                        f"{'sont' if n > 1 else 'est'} identique{'s' if n > 1 else ''} à une autre "
+                        "(attributs et classe) : elles compteraient deux fois pendant l'apprentissage."],
+            "passer": False}
+
+
+def _outliers(df, cible, deja):
+    if deja:     # déjà fait une fois : après une suppression les quartiles bougent et l'IQR trouve toujours d'autres valeurs
+        return _rien("Valeurs aberrantes déjà traitées : passez à l'étape suivante.",
+                     "Refaire l'IQR après un premier traitement trouverait de « nouvelles » valeurs aberrantes, "
+                     "car Q1 et Q3 changent quand on supprime des lignes. On ne le fait qu'une fois.")
+    cols, raisons, peu, lignes = [], [], [], pd.Series(False, index=df.index)
+    for c in _numeriques(df, cible):
+        if c in deja:
+            continue
+        s = df[c].astype(float)
+        q1, q3, iqr = _iqr(s)
+        if s.nunique() < MIN_VALEURS_CONTINUES:
+            peu.append(c)
+            continue
+        if iqr == 0:
+            continue
+        hors = (s < q1 - 1.5 * iqr) | (s > q3 + 1.5 * iqr)
+        if hors.any():
+            cols.append(c)
+            lignes |= hors
+            raisons.append(f"{c} : {int(hors.sum())} valeur{'s' if hors.sum() > 1 else ''} hors des bornes "
+                           f"[{_n(q1 - 1.5 * iqr)} ; {_n(q3 + 1.5 * iqr)}].")
+    note = (f"{', '.join(peu)} : peu de valeurs différentes (ex. un nombre d'étages), une valeur rare n'y est pas "
+            "une erreur : non cochée." if peu else None)
+    if not cols:
+        return _rien("Aucune valeur aberrante selon la règle de l'IQR : vous pouvez passer cette étape.", note)
+    n = int(lignes.sum())
+    if n / len(df) <= SEUIL_SUPPRESSION_LIGNES:
+        methode = "supprimer"
+        raisons.insert(0, f"{n} ligne{'s' if n > 1 else ''} touchée{'s' if n > 1 else ''} ({_pct(n, len(df))} du train) : "
+                          "on peut les supprimer sans perdre beaucoup de données.")
+    else:
+        methode = "clip"
+        raisons.insert(0, f"{n} lignes touchées ({_pct(n, len(df))} du train) : les supprimer ferait perdre trop de "
+                          "données. On les ramène aux bornes : la ligne reste, seule la valeur extrême est réduite.")
+    if note:
+        raisons.append(note)
+    raisons.append("Les arbres (C4.5, CART) sont peu sensibles aux valeurs aberrantes ; KNN et Naïve Bayes "
+                   "(gaussien) le sont beaucoup plus.")
+    return {"titre": ("Ramener aux bornes" if methode == "clip" else "Supprimer") +
+                     f" les valeurs aberrantes de {len(cols)} colonne{'s' if len(cols) > 1 else ''}",
+            "methode": methode, "colonnes": cols, "raisons": raisons, "passer": False}
+
+
+def _normalisation(df, cible, deja):
+    cols = [c for c in _numeriques(df, cible) if c not in deja and df[c].nunique() > 2]
+    if not cols:
+        return _rien("Aucune colonne numérique à mettre à l'échelle : vous pouvez passer cette étape.")
+    etendues = {c: float(df[c].max() - df[c].min()) for c in cols}
+    grande, petite = max(etendues, key=etendues.get), min(etendues, key=etendues.get)
+    raisons = []
+    if etendues[petite] > 0 and etendues[grande] / etendues[petite] > 10:
+        raisons.append(f"Les échelles sont très différentes : {grande} varie sur {_n(etendues[grande])}, "
+                       f"{petite} sur {_n(etendues[petite])}. Sans normalisation, KNN ne regarderait presque que "
+                       f"{grande} dans le calcul des distances.")
+    extremes = [c for c in cols if df[c].nunique() >= MIN_VALEURS_CONTINUES and _a_des_extremes(df[c].astype(float))]
+    if extremes:
+        methode = "zscore"
+        raisons.append(f"Il reste des valeurs extrêmes ({', '.join(extremes[:4])}) : avec Min-Max elles écraseraient "
+                       "toutes les autres valeurs près de 0. Le Z-score les supporte mieux.")
+    else:
+        methode = "minmax"
+        raisons.append("Pas de valeurs extrêmes : Min-Max met toutes les colonnes entre 0 et 1, simple à lire.")
+    exclues = [c for c in _numeriques(df, cible) if c not in deja and c not in cols]
+    if exclues:
+        raisons.append(f"{', '.join(exclues)} : seulement 2 valeurs (0/1), pas besoin de les normaliser.")
+    raisons.append("La normalisation sert surtout à KNN (distances) ; elle ne change rien pour les arbres. "
+                   "Elle est apprise sur le train puis appliquée au test.")
+    return {"titre": f"{'Z-score' if methode == 'zscore' else 'Min-Max'} sur {len(cols)} colonne{'s' if len(cols) > 1 else ''}",
+            "methode": methode, "colonnes": cols, "raisons": raisons, "passer": False}
+
+
+def _encodage(df, cible, deja):
+    cols = [c for c in _categorielles(df, cible) if c not in deja]
+    if not cols:
+        return _rien("Toutes les colonnes sont déjà numériques : vous pouvez passer cette étape.")
+    binaires = [c for c in cols if df[c].nunique() <= 2]
+    beaucoup = [c for c in cols if df[c].nunique() > MAX_ONEHOT]
+    autres = [c for c in cols if c not in binaires and c not in beaucoup]
+    raisons = []
+    if binaires or beaucoup:
+        methode, choisies = "label", binaires + beaucoup
+        if binaires:
+            raisons.append(f"{', '.join(binaires)} : 2 valeurs (ex. yes/no), le Label Encoding (0/1) suffit "
+                           "et n'ajoute aucune colonne.")
+        if beaucoup:
+            raisons.append(f"{', '.join(beaucoup)} : plus de {MAX_ONEHOT} catégories, le One-Hot créerait trop "
+                           "de colonnes : Label Encoding.")
+        if autres:
+            raisons.append(f"Ensuite, appliquez One-Hot sur {', '.join(autres)} (une nouvelle suggestion "
+                           "s'affichera après « Appliquer »).")
+    else:
+        methode, choisies = "onehot", autres
+        for c in autres:
+            raisons.append(f"{c} : {df[c].nunique()} catégories sans ordre entre elles. Le One-Hot crée une colonne "
+                           "0/1 par catégorie ; le Label Encoding (0, 1, 2…) inventerait un ordre qui n'existe pas, "
+                           "ce qui gêne KNN.")
+    return {"titre": f"{'Label Encoding' if methode == 'label' else 'One-Hot'} sur {len(choisies)} "
+                     f"colonne{'s' if len(choisies) > 1 else ''}",
+            "methode": methode, "colonnes": choisies, "raisons": raisons, "passer": False}
+
+
+SUGGESTIONS = {"types": _types, "colonnes": _colonnes, "doublons": _doublons, "categories": _categories,
+               "manquantes": _manquantes, "doublons_apres": _doublons_apres, "outliers": _outliers,
+               "normalisation": _normalisation, "encodage": _encodage}
+
+
+def suggerer(etape, df, cible, deja=()):
+    """Suggestion pour l'étape `etape` (id de ETAPES), calculée sur df (le train après le découpage).
+    deja : colonnes déjà traitées à cette étape (elles ne sont plus proposées)."""
+    fonction = SUGGESTIONS.get(etape)
+    if fonction is None or df is None or df.empty:
+        return None
+    return fonction(df, cible, set(deja))

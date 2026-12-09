@@ -399,13 +399,42 @@
     const derniereSimple = i === nbSimple() - 1, derniere = i === S.etapes.length - 1;
     const suivant = derniereSimple ? "Terminer le traitement simple →" : derniere ? "Terminer le prétraitement →"
       : faits.length ? "Étape suivante →" : "Passer cette étape →";
+    const sug = d.suggestion && d.suggestion.etape === e.id ? suggestionHTML(d.suggestion) : "";
     return `<div class="card etape active" data-etape="${e.id}">${tete}
-      <p class="etape-aide">${esc(e.aide || "")}</p>
+      <p class="etape-aide">${esc(e.aide || "")}</p>${sug}
       <div class="etape-body">${methodes}${picks}
         <div class="etape-foot"><button type="button" class="btn primary small" data-role="appliquer" ${finie ? "disabled" : ""}>Appliquer</button>
           <button type="button" class="btn small" data-role="suivant">${suivant}</button></div>
         <div data-role="message"></div>
       </div></div>`;
+  }
+
+  /* Suggestion calculée sur les données par utils/suggestions.py : méthode + colonnes + pourquoi. */
+  function suggestionHTML(s) {
+    const bouton = s.passer ? ""
+      : `<button type="button" class="btn small" data-role="suggestion">${s.etape === "decoupage" ? "Utiliser ces réglages" : "Utiliser la suggestion"}</button>`;
+    return `<div class="suggestion${s.passer ? " rien" : ""}">
+      <div class="suggestion-tete"><span class="suggestion-icone" aria-hidden="true">💡</span><div><small>Suggestion</small><b>${esc(s.titre)}</b></div>${bouton}</div>
+      ${s.raisons && s.raisons.length ? `<ul>${s.raisons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}</div>`;
+  }
+
+  /* Remplit la méthode et les colonnes avec la suggestion (l'utilisateur clique ensuite sur « Appliquer »). */
+  function utiliserSuggestion(carte) {
+    const s = S.donnees.suggestion;
+    if (!s) return;
+    if (s.etape === "decoupage") {
+      $("#testPct").value = s.test; $("#testOut").textContent = s.test + " %"; $("#graine").value = s.graine;
+      toast("Réglages proposés remplis : cliquez sur « Découper ».");
+      return;
+    }
+    const select = $('[data-role="methode"]', carte);
+    if (select && s.methode) select.value = s.methode;
+    $$(".pick input", carte).forEach((i) => {
+      i.disabled = false;
+      i.checked = s.colonnes.includes(i.value);
+      i.closest(".pick").classList.toggle("propose", i.checked);
+    });
+    toast("Suggestion remplie : vérifiez puis cliquez sur « Appliquer ».");
   }
 
   function renderPretraitement(messages = {}) {
@@ -435,6 +464,7 @@
     $("#decoupageNum").textContent = dec ? "✓" : nbSimple() + 1;
     $("#decoupageCorps").hidden = !actif;
     $("#decouperBtn").disabled = !actif;
+    $("#decoupageSuggestion").innerHTML = actif && d.suggestion && d.suggestion.etape === "decoupage" ? suggestionHTML(d.suggestion) : "";
     $("#decoupageInfo").innerHTML = !pret ? `<p class="etape-resume">Disponible après les ${nbSimple()} étapes du traitement simple.</p>`
       : !dec ? ""
         : dec.exemple ? aFaire("utils/pretraitement.py → decouper() — Akram", false, "Vous pouvez quand même tester la suite avec des résultats d'exemple.")
@@ -804,8 +834,10 @@
     $("#distCat").addEventListener("change", () => renderDistribution("cat"));
 
     $("#preContenu").addEventListener("click", (e) => {
+      if (e.target.closest("#decoupageCard [data-role=\"suggestion\"]")) { utiliserSuggestion(null); return; }
       const carte = e.target.closest("[data-etape]");
       if (!carte) return;
+      if (e.target.closest('[data-role="suggestion"]')) utiliserSuggestion(carte);
       if (e.target.closest('[data-role="appliquer"]')) appliquerEtape(carte);
       if (e.target.closest('[data-role="suivant"]')) etapeSuivante(carte);
       if (e.target.closest('[data-role="tout"]')) {

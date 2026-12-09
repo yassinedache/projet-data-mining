@@ -18,7 +18,7 @@ except ImportError as e:
     sys.exit(f"Bibliothèque manquante : {e.name}. Dans le dossier du projet, lancez : pip install -r requirements.txt")
 
 from modeles import MODELES
-from utils import chargement, evaluation, exemples, prediction, pretraitement
+from utils import chargement, evaluation, exemples, prediction, pretraitement, suggestions
 
 app = Flask(__name__, static_folder="web", static_url_path="")
 app.json.ensure_ascii = False
@@ -73,7 +73,23 @@ def resume():
     r["nb_simple"] = NB_SIMPLE
     r["decoupage"] = ETAT["decoupage"]
     r["avertissement"] = ETAT["avertissement"]
+    r["suggestion"] = suggestion_courante()
     return r
+
+
+def suggestion_courante():
+    """Suggestion (méthode, colonnes, explication) pour l'étape en cours ou pour le découpage."""
+    try:
+        if ETAT["etape"] == NB_SIMPLE and ETAT["split"] is None:
+            return {"etape": "decoupage", **suggestions.decoupage(ETAT["df"], ETAT["cible"])}
+        if ETAT["etape"] >= len(pretraitement.ETAPES):
+            return None
+        etape = pretraitement.ETAPES[ETAT["etape"]]["id"]
+        s = suggestions.suggerer(etape, donnees_affichees(), ETAT["cible"], ETAT["traitees"].get(etape, []))
+        return {"etape": etape, **s} if s else None
+    except Exception:              # une suggestion ratée ne doit jamais bloquer le prétraitement
+        app.logger.exception("suggestion impossible")
+        return None
 
 
 def oublier_modeles():

@@ -6,6 +6,8 @@ Chaque modèle transforme son arbre en nœuds simples (des dict), puis appelle d
      "attribut": "price",                # None pour une feuille
      "mesure": "GainRatio = 0.162",      # ce qui a servi à choisir la coupure (C4.5 : GainRatio, CART : Gini)
      "enfants": [("<= 3552500", noeud), ("> 3552500", noeud)]}   # (condition, nœud enfant)
+
+Les seuils sont écrits en valeurs réelles (reel()) même si la colonne a été normalisée.
 """
 
 import io
@@ -17,8 +19,32 @@ import numpy as np
 
 
 def nombre(x):
-    """3552500.0 -> 3552500 ; 0.4567 -> 0.457 (pour lire les seuils)."""
-    return f"{x:.0f}" if abs(x) >= 100 or float(x).is_integer() else f"{x:.3g}"
+    """3552500.0 -> 3552500 ; 2272.5 -> 2272.5 ; 0.4567 -> 0.457 (pour lire les seuils).
+
+    Grands nombres : 6 chiffres significatifs, sans écriture scientifique. sklearn garde les valeurs en
+    float32 : un seuil remis en valeur réelle peut valoir 2621500.1 au lieu de 2621500.
+    """
+    x = float(x)
+    if abs(x) >= 100:
+        decimales = 5 - int(np.floor(np.log10(abs(x))))
+        x = round(x, decimales)
+        if decimales <= 0:
+            return f"{x:.0f}"
+        return f"{x:.{decimales}f}".rstrip("0").rstrip(".")
+    return f"{x:.0f}" if x.is_integer() else f"{x:.3g}"
+
+
+def reel(colonne, valeur, echelles=None):
+    """Seuil d'une colonne normalisée remis en valeur réelle, pour qu'on puisse le lire.
+
+    echelles = {colonne: (a, b)} donné par l'étape Normalisation : valeur réelle = valeur normalisée * a + b.
+    La normalisation garde l'ordre des valeurs : « price <= -0.678 » et « price <= 3552500 » séparent
+    exactement les mêmes lignes, l'arbre et les métriques ne changent pas, seul l'affichage change.
+    """
+    if echelles and colonne in echelles:
+        a, b = echelles[colonne]
+        valeur = valeur * a + b
+    return nombre(valeur)
 
 
 def _lignes(n):
@@ -46,6 +72,45 @@ def regles(racine, classes):
 
     parcourir(racine, [])
     return sortie
+
+
+def depuis_sklearn(modele, colonnes, mesure, echelles=None):
+    """Un arbre sklearn (DecisionTreeClassifier) sous forme de nœuds simples.
+
+    modele.tree_ : children_left / children_right = numéro des enfants (-1 = feuille), feature = attribut testé,
+    threshold = seuil (x <= seuil à gauche), impurity = Gini ou entropie du nœud,
+    value = proportion de chaque classe, n_node_samples = nombre de lignes du nœud.
+    mesure : "Gini" (CART) ou "Entropie" (C4.5 sklearn).
+    """
+    arbre = modele.tree_
+
+    def convertir(i):
+        proportions = arbre.value[i][0] / arbre.value[i][0].sum()
+        effectifs = np.round(proportions * arbre.n_node_samples[i]).astype(int)
+        gauche, droite = arbre.children_left[i], arbre.children_right[i]
+        if gauche == -1:                                   # feuille
+            return {"effectifs": effectifs, "attribut": None, "mesure": None, "enfants": []}
+        nom = colonnes[arbre.feature[i]]
+        seuil = reel(nom, arbre.threshold[i], echelles)
+        return {"effectifs": effectifs, "attribut": nom, "mesure": f"{mesure} = {arbre.impurity[i]:.3f}",
+                "enfants": [(f"<= {seuil}", convertir(gauche)), (f"> {seuil}", convertir(droite))]}
+
+    return convertir(0)
+
+
+def details(racine, classes, titre, niveaux=3, max_regles=30):
+    """Le dict que la page Classification affiche : l'image de l'arbre + les règles SI … ALORS … en dessous."""
+    liste = regles(racine, classes)
+    texte = f"Profondeur : {profondeur(racine)} · Feuilles : {len(liste)}"
+    if racine["attribut"]:
+        texte += f" · Racine : {racine['attribut']} ({racine['mesure']})"
+    texte += "\n\n" + "\n\n".join(liste[:max_regles])
+    if len(liste) > max_regles:
+        texte += f"\n\n… et {len(liste) - max_regles} autres règles"
+    if profondeur(racine) > niveaux:
+        titre += f" · {niveaux} premiers niveaux dessinés (toutes les règles en dessous)"
+    return {"type": "image", "titre": titre,
+            "src": f"data:image/png;base64,{dessiner(racine, classes, niveaux)}", "texte": texte}
 
 
 def dessiner(racine, classes, niveaux=3):

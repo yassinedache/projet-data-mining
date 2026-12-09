@@ -311,7 +311,12 @@ def entrainer():
     # Les détails (courbe, image de l'arbre…) viennent du vrai modèle, même si l'évaluation n'est pas encore codée.
     if modele is not None:
         try:
-            resultat["details"] = module.details(modele, ETAT["split"])
+            # "echelles" : pour chaque colonne normalisée, valeur réelle = valeur normalisée * a + b
+            # (les arbres affichent leurs seuils en valeurs réelles)
+            echelles = {}
+            for t in ETAT["transfos"]:
+                echelles.update(getattr(t, "echelles", {}))
+            resultat["details"] = module.details(modele, {**ETAT["split"], "echelles": echelles})
         except NotImplementedError:
             resultat["details"] = None
         except Exception as e:      # un bug dans details() ne doit pas empêcher d'entraîner le modèle

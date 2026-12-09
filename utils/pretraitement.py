@@ -290,6 +290,13 @@ def normaliser(X_train, X_test, methode=None, colonnes=(), **options):
         df[colonnes] = scaler.transform(df[colonnes])  # memes valeurs que le train
         return df
 
+    # pour afficher les seuils des arbres en valeurs reelles : valeur reelle = valeur normalisee * a + b
+    if methode == "minmax":      # x_norm = x * scale_ + min_
+        a, b = 1 / scaler.scale_, -scaler.min_ / scaler.scale_
+    else:                        # x_norm = (x - mean_) / scale_
+        a, b = scaler.scale_, scaler.mean_
+    appliquer.echelles = {c: (float(a[i]), float(b[i])) for i, c in enumerate(colonnes)}
+
     nom = "Min-Max" if methode == "minmax" else "Z-score"
     return appliquer(X_train), appliquer(X_test), appliquer, f"{nom} appliqué sur {_pluriel(len(colonnes), 'colonne')}"
 

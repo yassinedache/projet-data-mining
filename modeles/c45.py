@@ -14,17 +14,12 @@ Deux versions :
   details() renvoie le dessin de l'arbre et les règles « SI … ALORS … ».
 - "sklearn (entropy)" : DecisionTreeClassifier(criterion="entropy"). sklearn ne sait pas faire le GainRatio :
   il coupe avec le gain d'information (entropie), ce qui est proche de C4.5 (et d'ID3).
-  details() renvoie l'image de l'arbre, comme pour CART.
+  details() renvoie le dessin de l'arbre et ses règles, comme pour CART.
 """
 
-import io
-import base64
-import matplotlib
-matplotlib.use("Agg")                 # dessin sans fenetre (le serveur Flask n'a pas d'ecran)
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from sklearn.tree import DecisionTreeClassifier, plot_tree
+from sklearn.tree import DecisionTreeClassifier
 
 from utils import dessin_arbre
 
@@ -229,23 +224,26 @@ class ArbreC45:
         parcourir(self.racine, [])
         return sortie
 
-    def en_noeuds(self):
-        """L'arbre sous forme de nœuds simples, pour utils/dessin_arbre.py."""
+    def en_noeuds(self, echelles=None):
+        """L'arbre sous forme de nœuds simples, pour utils/dessin_arbre.py.
+        echelles : pour écrire les seuils des colonnes normalisées en valeurs réelles."""
         def convertir(noeud):
             if noeud.est_feuille():
                 return {"effectifs": noeud.effectifs, "attribut": None, "mesure": None, "enfants": []}
             nom = self.colonnes[noeud.attribut]
             if noeud.seuil is None:
-                enfants = [(f"= {_nombre(v)}", convertir(e)) for v, e in noeud.enfants.items()]
+                enfants = [(f"= {dessin_arbre.reel(nom, v, echelles)}", convertir(e))
+                           for v, e in noeud.enfants.items()]
             else:
-                enfants = [(f"{cle} {_nombre(noeud.seuil)}", convertir(e)) for cle, e in noeud.enfants.items()]
+                seuil = dessin_arbre.reel(nom, noeud.seuil, echelles)
+                enfants = [(f"{cle} {seuil}", convertir(e)) for cle, e in noeud.enfants.items()]
             return {"effectifs": noeud.effectifs, "attribut": nom,
                     "mesure": f"GainRatio = {noeud.gain_ratio:.3f}", "enfants": enfants}
         return convertir(self.racine)
 
-    def dessiner(self, niveaux=NIVEAUX_DESSINES):
+    def dessiner(self, niveaux=NIVEAUX_DESSINES, echelles=None):
         """Image de l'arbre (les premiers niveaux), en base64 : voir utils/dessin_arbre.py."""
-        return dessin_arbre.dessiner(self.en_noeuds(), list(self.classes_), niveaux)
+        return dessin_arbre.dessiner(self.en_noeuds(echelles), list(self.classes_), niveaux)
 
 
 # ---------------------------------------------------------------- fonctions appelees par l'appli
@@ -274,51 +272,17 @@ def entrainer(X_train, y_train, **params):
 
 
 def details(modele, split):
-    """Version à la main : l'image de l'arbre (dessiner()) + les règles SI … ALORS … ;
-    version sklearn : l'image de l'arbre (plot_tree)."""
+    """Le dessin de l'arbre (3 premiers niveaux) + toutes les règles SI … ALORS …
+
+    Version à la main : mesure = GainRatio ; version sklearn : mesure = entropie.
+    Les seuils des colonnes normalisées sont écrits en valeurs réelles (split["echelles"]).
+    """
+    echelles = split.get("echelles")
+    classes = [str(c) for c in modele.classes_]
     if isinstance(modele, ArbreC45):
-        regles = modele.regles()
-        racine = modele.racine
-        texte = f"Profondeur : {modele.get_depth()} · Feuilles : {modele.get_n_leaves()}"
-        if not racine.est_feuille():
-            texte += (f" · Racine : {modele.colonnes[racine.attribut]}"
-                      f" (GainRatio = {racine.gain_ratio:.3f})")
-        texte += "\n\n" + "\n\n".join(regles[:MAX_REGLES])
-        if len(regles) > MAX_REGLES:
-            texte += f"\n\n… et {len(regles) - MAX_REGLES} autres règles"
+        racine = modele.en_noeuds(echelles)
         titre = "Arbre C4.5 (GainRatio, à la main)"
-        if modele.get_depth() > NIVEAUX_DESSINES:
-            titre += f" · {NIVEAUX_DESSINES} premiers niveaux dessinés (toutes les règles en dessous)"
-        # l'image de l'arbre + les règles SI … ALORS … (affichées sous l'image)
-        return {"type": "image", "titre": titre, "src": f"data:image/png;base64,{modele.dessiner()}",
-                "texte": texte}
-
-    feature_names = list(split["X_train"].columns)
-    class_names = [str(c) for c in modele.classes_]
-
-    fig, ax = plt.subplots(figsize=(16, 8))
-    plot_tree(
-        modele,
-        max_depth=NIVEAUX_DESSINES,
-        feature_names=feature_names,
-        class_names=class_names,
-        filled=True,
-        rounded=True,
-        fontsize=9,
-        ax=ax
-    )
-    ax.set_title("Arbre de décision C4.5 (sklearn, critère : entropie)", fontsize=13)
-
-    buf = io.BytesIO()
-    fig.savefig(buf, format="png", bbox_inches="tight", dpi=110)
-    plt.close(fig)
-    img_base64 = base64.b64encode(buf.getvalue()).decode("utf-8")
-
-    titre = f"Arbre de décision C4.5 (sklearn) · profondeur {modele.get_depth()}, {modele.get_n_leaves()} feuilles"
-    if modele.get_depth() > NIVEAUX_DESSINES:
-        titre += f" (les {NIVEAUX_DESSINES} premiers niveaux sont dessinés)"
-    return {
-        "type": "image",
-        "titre": titre,
-        "src": f"data:image/png;base64,{img_base64}"
-    }
+    else:
+        racine = dessin_arbre.depuis_sklearn(modele, list(split["X_train"].columns), "Entropie", echelles)
+        titre = "Arbre C4.5 (sklearn, critère : entropie)"
+    return dessin_arbre.details(racine, classes, titre, NIVEAUX_DESSINES, MAX_REGLES)

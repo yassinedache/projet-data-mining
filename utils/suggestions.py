@@ -25,7 +25,7 @@ SEUIL_SUPPRESSION_LIGNES = 0.05    # moins de 5 % de lignes touchées : on peut 
 SEUIL_ASYMETRIE = 1.0              # |skewness| > 1 : distribution asymétrique, la médiane résiste mieux que la moyenne
 SEUIL_REDONDANCE = 0.98            # corrélation > 0,98 : deux colonnes disent la même chose
 MAX_ONEHOT = 10                    # au-delà de 10 catégories, le One-Hot crée trop de colonnes
-SEUIL_DOMINANTE = 0.95             # la même valeur sur 95 % des lignes : la colonne est presque constante
+SEUIL_DOMINANTE = 0.85             # la même valeur sur 85 % des lignes ou plus : la colonne est presque constante
 SEUIL_DOMINANTE_INFO = 0.80        # à partir de 80 %, on explique pourquoi on garde quand même la colonne
 SEUIL_LIEN = 0.05                  # p-value > 0,05 : aucun lien prouvé entre la colonne et la classe cible
 MIN_LIGNES_TEST = 50               # en dessous, un test statistique ne prouve rien : on ne s'en sert pas
@@ -169,12 +169,20 @@ def _colonnes(df, cible, deja, cible_brute=None):
             dominante, part = comptes.index[0], float(comptes.iloc[0])
             lien = _lien_avec_cible(df[c], y)
             sans_lien = lien is not None and lien[0] > SEUIL_LIEN
-            if part >= SEUIL_DOMINANTE and (lien is None or sans_lien):
-                inutiles.append((c, f"{c} : « {_n(dominante) if isinstance(dominante, float) else dominante} » sur "
-                                    f"{round(100 * part)} % des lignes, presque la même valeur partout"
-                                    + (f", et aucun lien avec {cible} (test {lien[1]} : {_p(lien[0])}, au-dessus du seuil de 0.05)"
-                                       if sans_lien else "")
-                                    + ". Elle n'aide pas à distinguer les classes."))
+            if part >= SEUIL_DOMINANTE:
+                autre = int(df[c].notna().sum() - df[c].value_counts().iloc[0])
+                texte = (f"{c} : « {_n(dominante) if isinstance(dominante, float) else dominante} » sur "
+                         f"{round(100 * part)} % des lignes, presque la même valeur partout : seules {autre} lignes "
+                         "ont une autre valeur, elle ne distingue presque aucune ligne")
+                if sans_lien:
+                    texte += (f", et aucun lien avec {cible} (test {lien[1]} : {_p(lien[0])}, au-dessus du seuil "
+                              "de 0.05). Elle n'aide pas à distinguer les classes.")
+                elif lien is not None:
+                    texte += (f". Remarque : le test {lien[1]} trouve quand même un lien avec {cible} ({_p(lien[0])}) ; "
+                              "décochez-la si vous préférez la garder.")
+                else:
+                    texte += ". Elle n'aide pas à distinguer les classes."
+                inutiles.append((c, texte))
             elif sans_lien:
                 inutiles.append((c, f"{c} : aucun lien prouvé avec {cible} (test {lien[1]} : {_p(lien[0])}, au-dessus du seuil de 0.05). "
                                     "Ses valeurs se répartissent presque pareil dans toutes les classes : elle "

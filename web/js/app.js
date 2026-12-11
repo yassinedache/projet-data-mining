@@ -457,15 +457,19 @@
       return `<div class="card etape verrou" data-etape="${e.id}">${tete}<p class="etape-resume">${quand}</p></div>`;
     }
     const deja = ((d.traitees || {})[e.id] || []).filter((c) => d.attributs.some((a) => a.nom === c));
-    const cols = e.colonnes ? colonnesPour(e.colonnes, e.avec_cible).filter((a) => !deja.includes(a.nom)) : [];
+    // « seulement » : on ne propose que les colonnes concernées (ex. les nombres écrits comme du texte)
+    const cols = e.colonnes ? colonnesPour(e.colonnes, e.avec_cible)
+      .filter((a) => !deja.includes(a.nom) && (!e.seulement || a[e.seulement] > 0)) : [];
     const finie = e.colonnes && !cols.length && deja.length;
-    const methodes = e.methodes
-      ? `<label class="field"><span>Méthode</span><select data-role="methode">${e.methodes.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("")}</select></label>` : "";
+    const aucune = e.seulement && !cols.length && !deja.length;     // rien à corriger dans ce dataset
+    const exemples = (d.exemples || {})[e.id] || {};                 // exemples pris dans le dataset importé
+    const methodes = e.methodes && !aucune
+      ? `<label class="field"><span>Méthode</span><select data-role="methode">${e.methodes.map(([v, t]) => `<option value="${v}">${esc(t)}${exemples[v] ? ` (${esc(exemples[v])})` : ""}</option>`).join("")}</select></label>` : "";
     const marque = (a) => (!e.compteur || !a[e.compteur] ? "" : ` <small>(${e.badge ? esc(e.badge) : nb(a[e.compteur])})</small>`);
     const picks = e.colonnes
       ? `<div><div class="picks-head"><span>Colonnes (${cols.length})</span><button type="button" class="linkbtn" data-role="tout">Tout cocher</button></div>` +
         (cols.length ? `<div class="picks">${cols.map((a) => `<label class="pick"><input type="checkbox" value="${esc(a.nom)}" data-type="${a.type === "numérique" ? "num" : "cat"}" data-manquantes="${a.manquantes}" data-casse="${a.casse || 0}" data-num_texte="${a.num_texte || 0}"><span>${esc(a.nom)}${a.nom === d.cible ? " (cible)" : ""}${marque(a)}</span></label>`).join("")}</div>`
-          : `<p class="hint">${finie ? "Toutes les colonnes ont déjà été traitées." : "Aucune colonne de ce type."}</p>`) +
+          : `<p class="hint">${finie ? "Toutes les colonnes ont déjà été traitées." : aucune ? "Aucune colonne concernée dans ce dataset : passez cette étape." : "Aucune colonne de ce type."}</p>`) +
         (deja.length ? `<p class="hint deja">Déjà traité : ${deja.map(esc).join(", ")}</p>` : "") + "</div>" : "";
     const derniereSimple = i === nbSimple() - 1, derniere = i === S.etapes.length - 1;
     const suivant = derniereSimple ? "Terminer le traitement simple →" : derniere ? "Terminer le prétraitement →"
@@ -474,7 +478,7 @@
     return `<div class="card etape active" data-etape="${e.id}">${tete}
       <p class="etape-aide">${esc(e.aide || "")}</p>${sug}
       <div class="etape-body">${methodes}${picks}
-        <div class="etape-foot"><button type="button" class="btn primary small" data-role="appliquer" ${finie ? "disabled" : ""}>Appliquer</button>
+        <div class="etape-foot"><button type="button" class="btn primary small" data-role="appliquer" ${finie || aucune ? "disabled" : ""}>Appliquer</button>
           <button type="button" class="btn small" data-role="suivant">${suivant}</button></div>
         <div data-role="message"></div>
       </div></div>`;
@@ -789,6 +793,10 @@
     $("#predForm").innerHTML = S.formulaire.champs.map((c) => c.type === "choix"
       ? `<label class="field"><span>${esc(c.nom)}</span><select name="${esc(c.nom)}">${c.choix.map((v) => `<option ${v === c.defaut ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>`
       : `<label class="field"><span>${esc(c.nom)}</span><input type="number" step="any" name="${esc(c.nom)}" value="${c.defaut ?? ""}" placeholder="entre ${nb(c.min)} et ${nb(c.max)}"></label>`).join("");
+    // bouton « fichier d'exemple » : seulement si data/exemple/ a un fichier avec les colonnes de CE dataset
+    const ex = S.formulaire.fichier_exemple;
+    $("#demoPredBtn").parentElement.hidden = !ex && !window.DEMO_CSV;   // la démo statique garde son propre fichier
+    if (ex && !window.DEMO_CSV) $("#demoPredBtn").textContent = `Utiliser le fichier d'exemple (${ex})`;
     $("#predColonnes").innerHTML = "Le fichier doit contenir ces colonnes : " +
       S.formulaire.champs.map((c) => `<code>${esc(c.nom)}</code>`).join(", ") +
       ". La colonne cible n'est pas obligatoire : si elle est là, l'appli compte les bonnes prédictions.";
@@ -973,17 +981,19 @@
       if (!$(bouton) || window.DEMO_CSV) return;
       $(bouton).addEventListener("click", async () => {
         try {
-          const r = await fetch(`exemple/${nom}`);
+          const fichier = typeof nom === "function" ? nom() : nom;   // Prédiction : le fichier dépend du dataset
+          if (!fichier) throw new Error("Aucun fichier d'exemple avec ces colonnes dans data/exemple/.");
+          const r = await fetch(`exemple/${fichier}`);
           if (!r.ok) throw new Error("Fichier d'exemple introuvable dans data/exemple/.");
           const dt = new DataTransfer();
-          dt.items.add(new File([await r.blob()], nom, { type: "text/csv" }));
+          dt.items.add(new File([await r.blob()], fichier, { type: "text/csv" }));
           $(input).files = dt.files;
           $(input).dispatchEvent(new Event("change"));
         } catch (e) { toast(e.message, true); }
       });
     };
     exemple("#demoBtn", "housing_data2.csv", "#file");
-    exemple("#demoPredBtn", "maisons_a_predire.csv", "#predFile");
+    exemple("#demoPredBtn", () => S.formulaire && S.formulaire.fichier_exemple, "#predFile");
     $("#predSwitch").addEventListener("click", () => modePrediction(S.predMode === "ligne" ? "fichier" : "ligne"));
     modePrediction("ligne");
     const predDrop = $("#predDrop");

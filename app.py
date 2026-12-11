@@ -110,6 +110,7 @@ def resume():
     r["etape"] = ETAT["etape"]
     r["nb_etapes"] = len(pretraitement.ETAPES)
     r["nb_simple"] = NB_SIMPLE
+    r["exemples"] = pretraitement.exemples_methodes(ETAT["df"], ETAT["cible"]) if ETAT["df"] is not None else {}
     r["decoupage"] = ETAT["decoupage"]
     r["avertissement"] = ETAT["avertissement"]
     r["suggestion"] = suggestion_courante()
@@ -504,7 +505,22 @@ def formulaire():
     champs = champs_prediction()
     modeles = [{"id": r["modele"], "nom": r["nom"], "exemple": bool(r.get("exemple"))}
                for r in ETAT["resultats"].values()]
-    return jsonify({"champs": champs, "modeles": modeles})
+    return jsonify({"champs": champs, "modeles": modeles, "fichier_exemple": fichier_exemple_compatible(champs)})
+
+
+def fichier_exemple_compatible(champs):
+    """Un fichier de data/exemple/ qui contient toutes les colonnes à prédire (None s'il n'y en a pas) :
+    le bouton « fichier d'exemple » de la page Prédiction ne propose jamais un fichier d'un autre dataset."""
+    attendues = {c["nom"] for c in champs}
+    fichiers = sorted(EXEMPLES.glob("*.csv"), key=lambda p: (not p.stem.startswith(("maisons", "a_predire")), p.name))
+    for chemin in fichiers:
+        try:
+            colonnes = set(pd.read_csv(chemin, nrows=0, sep=None, engine="python").columns)
+        except Exception:
+            continue
+        if attendues and attendues <= colonnes:
+            return chemin.name
+    return None
 
 
 def verifier_sortie(sortie):

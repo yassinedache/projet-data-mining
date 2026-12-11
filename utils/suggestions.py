@@ -414,8 +414,9 @@ def _encodage(df, cible, deja):
     if binaires or beaucoup:
         methode, choisies = "label", binaires + beaucoup
         if binaires:
-            raisons.append(f"{', '.join(binaires)} : 2 valeurs (ex. yes/no), le Label Encoding (0/1) suffit "
-                           "et n'ajoute aucune colonne.")
+            ex = "/".join(str(v) for v in sorted(df[binaires[0]].dropna().astype(str).unique()))
+            raisons.append(f"{', '.join(binaires)} : 2 valeurs (ex. {binaires[0]} : {ex}), le Label Encoding (0/1) "
+                           "suffit et n'ajoute aucune colonne.")
         if beaucoup:
             raisons.append(f"{', '.join(beaucoup)} : plus de {MAX_ONEHOT} catégories, le One-Hot créerait trop "
                            "de colonnes : Label Encoding.")

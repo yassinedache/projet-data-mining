@@ -36,7 +36,8 @@ ETAPES = [
     # ---------------------------------------------------- 1. Traitement simple (sans fuite)
     {"id": "types", "phase": "simple", "titre": "Corriger les types", "responsable": "Yacine",
      "fonction": "corriger_types", "colonnes": "categorielles", "compteur": "num_texte", "badge": "nombres en texte",
-     "methodes": [["numerique", "Convertir en nombre (ex. \"7420\" → 7420)"]],
+     "seulement": "num_texte",   # on ne propose que les colonnes concernées (convertir du vrai texte le viderait)
+     "methodes": [["numerique", "Convertir en nombre"]],
      "selection": {"numerique": {"cocher": "num_texte"}},
      "aide": "Les colonnes qui contiennent des nombres enregistrés comme du texte sont cochées."},
     {"id": "colonnes", "phase": "simple", "titre": "Supprimer les attributs non significatifs",
@@ -49,8 +50,8 @@ ETAPES = [
     {"id": "categories", "phase": "simple", "titre": "Standardiser les valeurs catégorielles",
      "responsable": "Yacine", "fonction": "uniformiser_categories", "colonnes": "categorielles",
      "avec_cible": True, "compteur": "casse",
-     "methodes": [["minuscules", "Tout en minuscules (FUrnished → furnished)"],
-                  ["capitale", "Majuscule au début (furnished → Furnished)"]],
+     "methodes": [["minuscules", "Tout en minuscules"],
+                  ["capitale", "Majuscule au début"]],
      "selection": {"minuscules": {"cocher": "casse"}, "capitale": {"cocher": "casse"}},
      "aide": "Regarde la distribution des valeurs uniques et fusionne celles écrites différemment "
              "(majuscules, espaces). La classe cible est comprise."},
@@ -85,6 +86,41 @@ ETAPES = [
      "methodes": [["label", "Label Encoding"], ["onehot", "One-Hot Encoding"]],
      "aide": "Les catégories sont apprises sur le train. Une catégorie inconnue dans le test reçoit un code à part."},
 ]
+
+
+# ---------------------------------------------------------------- exemples tirés du dataset
+
+def exemples_methodes(df, cible=None):
+    """Les exemples affichés à côté des méthodes, pris dans le dataset importé (jamais un exemple fixe).
+    Renvoie {"types": {"numerique": '"7420" → 7420'}, "categories": {"minuscules": ..., "capitale": ...}} ;
+    une méthode sans exemple possible dans ce dataset n'a pas de clé."""
+    exemples = {"types": {}, "categories": {}}
+    texte = [c for c in df.columns if not pd.api.types.is_numeric_dtype(df[c])]
+
+    for c in texte:          # un nombre écrit comme du texte
+        brut = df[c].dropna().astype(str).str.strip()
+        nombres = pd.to_numeric(brut.str.strip("\"'").str.strip(), errors="coerce")
+        if len(brut) and nombres.notna().mean() >= 0.9:
+            v, n = brut[nombres.notna()].iloc[0], float(nombres[nombres.notna()].iloc[0])
+            v = v if v.startswith(('"', "'")) else f'"{v}"'
+            exemples["types"]["numerique"] = f"ex. {c} : {v} → {int(n) if n.is_integer() else n}"
+            break
+
+    doublees, autres = [], []      # valeurs catégorielles : d'abord celles écrites de deux façons (le vrai problème)
+    for c in texte:
+        s = df[c].dropna().astype(str)
+        if s.empty or pd.to_numeric(s.str.strip("\"' "), errors="coerce").notna().mean() >= 0.9:
+            continue
+        for formes in s.groupby(s.str.strip().str.lower()).agg(lambda x: list(dict.fromkeys(x))):
+            (doublees if len(formes) > 1 else autres).extend(formes)
+    valeurs = doublees + autres
+    maj = next((v for v in valeurs if v.strip() != v.strip().lower()), None)
+    if maj:
+        exemples["categories"]["minuscules"] = f"ex. {maj.strip()} → {maj.strip().lower()}"
+    mini = next((v for v in valeurs if v.strip()[:1].islower()), None)
+    if mini:
+        exemples["categories"]["capitale"] = f"ex. {mini.strip()} → {mini.strip().capitalize()}"
+    return exemples
 
 
 # ---------------------------------------------------------------- outils

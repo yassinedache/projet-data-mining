@@ -281,6 +281,11 @@ def traiter_manquantes(X_train, X_test, methode=None, colonnes=(), **options):
     def appliquer(df):
         return df.fillna({c: v for c, v in valeurs.items() if c in df.columns})
 
+    # pour la page Prédiction : montrer par quelle valeur une case vide a été remplacée
+    appliquer.remplacements = {c: (v, "moyenne" if methode == "moyenne" else
+                                   "médiane" if (methode == "mediane" or (methode == "auto" and pd.api.types.is_numeric_dtype(X_train[c])))
+                                   else "mode") for c, v in valeurs.items()}
+
     noms = {"auto": "la médiane ou le mode", "moyenne": "la moyenne", "mediane": "la médiane", "mode": "le mode"}
     message = (f"{_pluriel(remplies, 'valeur')} remplacée{'s' if remplies > 1 else ''} par "
                f"{noms.get(methode, 'la valeur du train')} du train")

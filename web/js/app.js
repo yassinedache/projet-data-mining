@@ -844,16 +844,24 @@
     r.predictions.forEach((p) => { comptes[p.classe] = (comptes[p.classe] || 0) + 1; });
     const v = r.verite;
     const montres = r.lignes.slice(0, 100);
+    const nbRemplies = (r.remplies || []).reduce((n, l) => n + l.filter(Boolean).length, 0);
     $("#predResultat").innerHTML =
       `<div class="pred-card apparait"><h2>Prédictions de ${esc(r.modele)} pour ${esc(r.fichier)}</h2>
         <div class="pred-lot">${nb(r.n)} lignes prédites</div>
         <div class="chips">${Object.entries(comptes).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<span class="chip"><b>${esc(c)}</b> · ${nb(n)}</span>`).join("")}</div>
+        ${nbRemplies ? `<p class="hint">${nb(nbRemplies)} case${nbRemplies > 1 ? "s" : ""} vide${nbRemplies > 1 ? "s" : ""} remplie${nbRemplies > 1 ? "s" : ""} comme pendant le prétraitement (médiane ou mode du train) : elles sont surlignées dans le tableau.</p>` : ""}
         ${v ? `<div class="ok">Le fichier contient la colonne cible <b>${esc(v.colonne)}</b> : <b>${nb(v.bonnes)}</b> bonnes prédictions sur ${nb(v.total)} (${pct(v.bonnes / v.total)}).</div>` : ""}
       </div>
       <div class="card apparait" style="animation-delay:150ms"><div class="card-head"><h2>${r.n > 100 ? "Les 100 premières lignes" : "Toutes les lignes"}</h2>
         <button type="button" class="btn small" id="lotCsv">Télécharger toutes les prédictions (CSV)</button></div>
         <div class="table-wrap"><table class="data"><thead><tr>${r.colonnes.map((c) => `<th>${esc(c)}</th>`).join("")}<th class="pred-col">Classe prédite</th><th class="num">Probabilité</th></tr></thead><tbody>` +
-      montres.map((l, i) => "<tr>" + l.map((x) => (x === null ? '<td class="na">vide</td>' : `<td>${typeof x === "number" ? nb(x, 4) : esc(x)}</td>`)).join("") +
+      montres.map((l, i) => "<tr>" + l.map((x, j) => {
+        const rempli = r.remplies && r.remplies[i][j];
+        if (x === null) return '<td class="na">vide</td>';
+        const texte = typeof x === "number" ? nb(x, 4) : esc(x);
+        return rempli ? `<td class="rempli" title="Case vide dans le fichier : remplacée par le ${esc(rempli)} du train, comme pendant le prétraitement">${texte}<small>${esc(rempli)}</small></td>`
+          : `<td>${texte}</td>`;
+      }).join("") +
         `<td class="pred-col">${esc(r.predictions[i].classe)}</td><td class="num">${pct(r.predictions[i].proba)}</td></tr>`).join("") +
       "</tbody></table></div></div>";
   }
@@ -888,6 +896,8 @@
       $("#predResultat").innerHTML =
         `<div class="pred-card apparait"><h2>Classe prédite par ${esc(p.modele)}</h2><div class="pred-classe">${esc(p.classe)}</div>` +
         probas.map(([c, v]) => `<div class="proba"><span>${esc(c)}</span><span class="bar"><i data-w="${Math.round(v * 100)}"></i></span><b data-val="${v}">0 %</b></div>`).join("") +
+        (p.remplies && p.remplies.length ? `<p class="hint">Cases vides remplies comme pendant le prétraitement : ` +
+          p.remplies.map((r) => `<b>${esc(r.colonne)}</b> = ${typeof r.valeur === "number" ? nb(r.valeur, 4) : esc(r.valeur)} (${esc(r.comment)} du train)`).join(", ") + ".</p>" : "") +
         "</div>";
       requestAnimationFrame(() => requestAnimationFrame(() => {
         $$("#predResultat .proba i").forEach((i) => { i.style.width = `${i.dataset.w}%`; });

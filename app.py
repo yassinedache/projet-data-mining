@@ -463,6 +463,35 @@ def resultats():
     return jsonify(list(ETAT["resultats"].values()))
 
 
+def valeurs_de_secours():
+    """Pour chaque attribut : (valeur, "médiane" | "moyenne" | "mode") qui remplace une case vide d'une ligne à prédire.
+    Comme au prétraitement : médiane (nombres) ou mode (catégories) calculés sur le TRAIN. Si l'étape des valeurs
+    manquantes a appris une autre valeur pour une colonne (ex. la moyenne), on reprend celle-là.
+    Sans ça, une case vide dans une colonne qui n'avait aucun vide dans le train ferait planter KNN et Naïve Bayes."""
+    df = ETAT["df"]
+    train = df.loc[df.index.intersection(ETAT["split"]["X_train"].index)] if split_reel() else df
+    secours = {}
+    for c in train.columns:
+        s = train[c].dropna()
+        if c == ETAT["cible"] or s.empty:
+            continue
+        secours[c] = (float(s.median()), "médiane") if pd.api.types.is_numeric_dtype(s) else (str(s.mode().iloc[0]), "mode")
+    for t in ETAT["transfos"]:
+        for c, (v, comment) in getattr(t, "remplacements", {}).items():
+            secours[c] = (chargement.brut(v), comment)
+    return secours
+
+
+def remplir_vides(valeurs, secours):
+    """Remplit les cases vides d'une ligne à prédire. Renvoie {colonne: comment} pour les cases remplies."""
+    remplies = {}
+    for c, v in list(valeurs.items()):
+        vide = v is None or (isinstance(v, str) and not v.strip())
+        if vide and c in secours:
+            valeurs[c], remplies[c] = secours[c]
+    return remplies
+
+
 def champs_prediction():
     """Les colonnes à saisir pour prédire : celles du dataset après le traitement simple, sans la cible."""
     return chargement.champs_formulaire(ETAT["df"], ETAT["cible"])
@@ -507,6 +536,7 @@ def predire():
     if identifiant not in ETAT["modeles"]:
         return erreur(f"Le modèle {resultat['nom']} n'est pas encore codé : impossible de prédire avec lui.")
     valeurs = corps.get("valeurs") or {}
+    remplies = remplir_vides(valeurs, valeurs_de_secours()) if isinstance(valeurs, dict) else {}
     try:
         sortie = verifier_sortie(prediction.predire(ETAT["modeles"][identifiant], ETAT["transfos"], valeurs))
     except NotImplementedError as e:
@@ -514,6 +544,8 @@ def predire():
     except Exception as e:
         return erreur_prediction(e)
     sortie["modele"] = resultat["nom"]
+    sortie["remplies"] = [{"colonne": c, "valeur": chargement.propre(valeurs[c]), "comment": comment}
+                          for c, comment in remplies.items()]
     return jsonify(sortie)
 
 
@@ -540,6 +572,11 @@ def predire_fichier():
     if len(df) > 5000:
         return erreur("Le fichier a trop de lignes (5 000 au maximum).")
     lignes = [{c: chargement.brut(v) for c, v in zip(attendues, ligne)} for ligne in df[attendues].itertuples(index=False)]
+    secours = valeurs_de_secours()
+    remplies = []
+    for v in lignes:      # cases vides remplies comme au prétraitement, et marquées pour l'affichage
+        faites = remplir_vides(v, secours)
+        remplies.append([faites.get(c) for c in attendues])
     modele, sorties = ETAT["modeles"][identifiant], []
     for numero, v in enumerate(lignes, start=1):
         try:
@@ -554,12 +591,18 @@ def predire_fichier():
         "n": len(lignes),
         "colonnes": attendues,
         "lignes": [[chargement.propre(v[c]) for c in attendues] for v in lignes],
+        "remplies": remplies,
         "predictions": [{"classe": s["classe"],
                          "proba": round(max(s["probas"].values()), 4) if s["probas"] else None} for s in sorties],
     }
     if ETAT["cible"] in df.columns:
+        vraies = df[ETAT["cible"]]
+        d = ETAT["discretisation"]
+        if d and d["colonne"] == ETAT["cible"]:
+            # cible discrétisée : le fichier contient les valeurs brutes (ex. un prix) -> mêmes seuils que le dataset
+            vraies, _ = pretraitement.discretiser_cible(vraies, d["methode"], d["nb_classes"], d["coupures"])
         # comparaison sans tenir compte des majuscules/espaces (ex. « FUrnished » dans le fichier brut)
-        vraies = df[ETAT["cible"]].astype(str).str.strip().str.lower().tolist()
+        vraies = vraies.astype(str).str.strip().str.lower().tolist()
         bonnes = sum(p["classe"].strip().lower() == v for p, v in zip(reponse["predictions"], vraies))
         reponse["verite"] = {"colonne": ETAT["cible"], "bonnes": bonnes, "total": len(vraies)}
     return jsonify(reponse)

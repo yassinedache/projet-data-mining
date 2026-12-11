@@ -138,6 +138,19 @@ select:focus, input:focus { outline: 2px solid rgba(26, 115, 232, .35); border-c
 .suggestion li { margin: 3px 0; }
 .pick.propose { outline: 2px solid var(--amber); outline-offset: 1px; border-radius: 8px; }
 @media (max-width: 600px) { .suggestion-tete { flex-wrap: wrap; } }
+
+/* discrétisation de la cible */
+#discretisationCible .suggestion { margin: 16px 0 0; }
+.suggestion.fait { background: #e8f5ee; border-color: #b9e0c8; color: #0f3d24; }
+.suggestion.fait .suggestion-tete small { color: #1e8e4e; }
+.disc-def { margin: 8px 0 0; font-style: italic; }
+.disc-form { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; margin-top: 12px; }
+.disc-form .field { min-width: 210px; color: inherit; }
+.disc-titre { display: block; margin-top: 12px; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+.disc-table { border-collapse: collapse; margin-top: 8px; background: #fff; border-radius: 8px; overflow: hidden; min-width: 340px; }
+.disc-table th, .disc-table td { padding: 6px 12px; border-bottom: 1px solid var(--line); text-align: left; font-size: 13px; color: var(--text); }
+.disc-table th { background: var(--surface-2); font-weight: 600; }
+.disc-table .num { text-align: right; }
 .etape-body { display: flex; flex-direction: column; gap: 12px; flex: 1; }
 .picks-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; color: var(--ink); }
 .linkbtn { border: 0; background: none; color: var(--blue); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; padding: 0; }

@@ -42,6 +42,7 @@ ETAT = {
     "a_faire_decoupage": None,
     "modeles": {},
     "resultats": {},
+    "discretisation": None,  # si la cible numérique est regroupée en classes : seuils, classes, valeurs d'avant
 }
 
 NB_SIMPLE = sum(e["phase"] == "simple" for e in pretraitement.ETAPES)
@@ -74,7 +75,28 @@ def resume():
     r["decoupage"] = ETAT["decoupage"]
     r["avertissement"] = ETAT["avertissement"]
     r["suggestion"] = suggestion_courante()
+    d = ETAT["discretisation"]
+    r["discretisation"] = {k: v for k, v in d.items() if k != "brut"} if d else None
+    r["suggestion_cible"] = None
+    if not d and ETAT["df"] is not None:
+        try:
+            if suggestions.cible_a_discretiser(ETAT["df"], ETAT["cible"]):
+                r["suggestion_cible"] = suggestions.discretisation(ETAT["df"], ETAT["cible"])
+        except Exception:          # une suggestion ratée ne doit jamais bloquer la page
+            app.logger.exception("suggestion de discrétisation impossible")
     return r
+
+
+def annuler_discretisation():
+    """Remet les valeurs numériques d'origine de la colonne discrétisée."""
+    d = ETAT["discretisation"]
+    if not d:
+        return
+    col = d["colonne"]
+    ETAT["df_original"][col] = d["brut"]["original"]
+    if col in ETAT["df"].columns:
+        ETAT["df"][col] = d["brut"]["courant"].reindex(ETAT["df"].index)
+    ETAT["discretisation"] = None
 
 
 def suggestion_courante():
@@ -131,7 +153,7 @@ def upload():
         return erreur(f"Impossible de lire le fichier : {e}")
     ETAT.update(df_original=df, df=df.copy(), nom=fichier.filename, cible=str(df.columns[-1]),
                 avertissement=avertissement, historique=[], traitees={}, etape=0,
-                transfos=[], nb_transfos_simple=0)
+                transfos=[], nb_transfos_simple=0, discretisation=None)
     oublier_entrainement()
     return jsonify(resume())
 
@@ -150,7 +172,61 @@ def cible():
         return erreur("Colonne cible inconnue.")
     if ETAT["split"] is not None:
         return erreur("Le découpage est déjà fait : réinitialisez le prétraitement pour changer de cible.")
+    if ETAT["discretisation"] and ETAT["discretisation"]["colonne"] != nom:
+        annuler_discretisation()          # l'ancienne cible redevient un attribut numérique normal
     ETAT["cible"] = nom
+    oublier_entrainement()
+    return jsonify(resume())
+
+
+@app.post("/api/cible/discretiser")
+def discretiser():
+    """Regroupe une cible numérique (ex. price) en quelques classes : même effectif ou même largeur."""
+    corps = request.get_json(silent=True) or {}
+    if ETAT["df"] is None:
+        return erreur("Importez d'abord un fichier.")
+    if ETAT["split"] is not None:
+        return erreur("Le découpage est déjà fait : réinitialisez le prétraitement pour changer la cible.")
+    methode = corps.get("methode", "effectif")
+    if methode not in ("effectif", "largeur"):
+        return erreur("Méthode inconnue : choisissez « même effectif » ou « même largeur ».")
+    try:
+        nb = int(corps.get("nb_classes", 3))
+    except (TypeError, ValueError):
+        return erreur("Nombre de classes invalide.")
+    annuler_discretisation()              # on repart toujours des valeurs d'origine
+    col = ETAT["cible"]
+    try:
+        nouvelle, infos = pretraitement.discretiser_cible(ETAT["df"][col], methode, nb)
+        originale, _ = pretraitement.discretiser_cible(ETAT["df_original"][col], methode, nb, infos["coupures"])
+    except ValueError as e:
+        return erreur(str(e))
+    brut = {"original": ETAT["df_original"][col].copy(), "courant": ETAT["df"][col].copy()}
+    ETAT["df_original"][col] = originale
+    ETAT["df"][col] = nouvelle
+    ETAT["discretisation"] = {"colonne": col, **infos, "brut": brut}
+    oublier_entrainement()
+    return jsonify(resume())
+
+
+@app.get("/api/cible/apercu")
+def apercu_discretisation():
+    """Les classes qu'on obtiendrait (intervalles et nombre de lignes), sans rien modifier."""
+    if ETAT["df"] is None or ETAT["cible"] not in ETAT["df"].columns:
+        return erreur("Importez d'abord un fichier.")
+    try:
+        _, infos = pretraitement.discretiser_cible(ETAT["df"][ETAT["cible"]], request.args.get("methode", "effectif"),
+                                                   int(request.args.get("nb_classes", 3)))
+    except ValueError as e:
+        return erreur(str(e))
+    return jsonify(infos)
+
+
+@app.post("/api/cible/annuler")
+def annuler_cible():
+    if ETAT["split"] is not None:
+        return erreur("Le découpage est déjà fait : réinitialisez le prétraitement d'abord.")
+    annuler_discretisation()
     oublier_entrainement()
     return jsonify(resume())
 

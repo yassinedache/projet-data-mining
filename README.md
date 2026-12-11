@@ -26,6 +26,9 @@ Chaque page a un bouton **« Continuer »** en bas, qui se débloque quand l'ét
 
 1. **Données** : importer un fichier CSV, Excel (une seule feuille) ou ARFF, ou cliquer sur
    « Utiliser le dataset d'exemple » (housing), puis choisir la **classe cible**.
+   Si la cible est numérique avec beaucoup de valeurs (ex. `price`), l'appli propose de la **discrétiser** :
+   regrouper les valeurs en 2 à 5 classes (« 1. bas », « 2. moyen », « 3. élevé »), de **même effectif**
+   (quantiles, conseillé) ou de **même largeur**, avec un aperçu des classes avant d'appliquer.
 2. **Visualisations** (même page, dans l'ordre donné par la prof) : les 10 premières lignes, les types,
    les doublons et les valeurs manquantes par colonne, la distribution des valeurs numériques et catégorielles,
    les valeurs uniques, la matrice de corrélation et les boxplots.
@@ -75,6 +78,8 @@ projet-data-mining/
 ├── tests/test_knn.py       # tests du KNN
 ├── web/                    # l'interface (index.html, css/app.css, js/app.js, assets/, vendor/chart.umd.min.js)
 ├── data/                   # le dataset choisi (.csv, .xlsx, .arff) ; data/exemple/ = housing pour tester
+│   └── exemple/            # housing_data2.csv, housing_prix.csv (cible price) et diabete.csv (cible progression)
+│                           #   pour tester la discrétisation d'une cible numérique
 ├── rapport/                # le rapport final
 └── requirements.txt
 ```

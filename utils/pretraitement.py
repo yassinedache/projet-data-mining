@@ -158,6 +158,70 @@ def uniformiser_categories(df, methode=None, colonnes=(), **options):
     return df, "valeurs standardisées (" + ", ".join(details) + ")"
 
 
+# ---------------------------------------------------------------- Discrétisation de la classe cible
+# Une cible numérique avec beaucoup de valeurs (ex. price) n'est pas une classe : on regroupe ses valeurs
+# en quelques intervalles (ex. « 1. bas », « 2. moyen », « 3. élevé ») pour faire de la classification.
+
+NOMS_CLASSES = {2: ["bas", "élevé"], 3: ["bas", "moyen", "élevé"], 4: ["très bas", "bas", "élevé", "très élevé"],
+                5: ["très bas", "bas", "moyen", "élevé", "très élevé"]}
+
+
+def en_nombres(serie):
+    """La colonne en nombres (enlève les guillemets comme "7420"). Les valeurs illisibles deviennent NaN."""
+    if pd.api.types.is_numeric_dtype(serie):
+        return serie.astype(float)
+    return pd.to_numeric(serie.astype(str).str.strip().str.strip("\"'"), errors="coerce")
+
+
+def lisible(x):
+    """3430000.0 -> "3 430 000" ; 2.5 -> "2.5"."""
+    x = float(x)
+    if abs(x) >= 1000:
+        return f"{x:,.0f}".replace(",", " ")
+    return f"{x:.0f}" if x.is_integer() else f"{x:.3g}"
+
+
+def coupures_cible(serie, methode="effectif", nb_classes=3):
+    """Les seuils entre les classes, appris sur la colonne.
+    "effectif" : même nombre de lignes par classe (quantiles ; 2 classes = coupure à la médiane) ;
+    "largeur" : intervalles de même largeur entre le min et le max."""
+    x = en_nombres(serie).dropna()
+    if methode == "largeur":
+        bords = np.linspace(x.min(), x.max(), nb_classes + 1)
+    else:
+        bords = x.quantile(np.linspace(0, 1, nb_classes + 1)).to_numpy()
+    return list(np.unique(bords[1:-1]))     # une valeur très répétée peut fusionner deux seuils
+
+
+def discretiser_cible(serie, methode="effectif", nb_classes=3, coupures=None):
+    """Remplace chaque valeur par sa classe. Renvoie (nouvelle_serie, infos).
+    coupures : seuils déjà appris (sinon on les apprend sur cette colonne).
+    Une valeur égale à un seuil va dans la classe du dessous (x <= seuil)."""
+    if nb_classes not in NOMS_CLASSES:
+        raise ValueError("Choisissez entre 2 et 5 classes.")
+    x = en_nombres(serie)
+    if coupures is None:
+        if x.notna().sum() < 2 * nb_classes:
+            raise ValueError("Cette colonne n'a pas assez de valeurs numériques pour être discrétisée.")
+        coupures = coupures_cible(serie, methode, nb_classes)
+    n = len(coupures) + 1
+    libelles = [f"{i + 1}. {nom}" for i, nom in enumerate(NOMS_CLASSES.get(n, [f"classe {i + 1}" for i in range(n)]))]
+    codes = np.searchsorted(coupures, x.fillna(0).to_numpy(), side="left")
+    nouvelle = pd.Series(np.array(libelles, dtype=object)[codes], index=serie.index).where(x.notna())
+
+    classes = []
+    for i, libelle in enumerate(libelles):
+        if i == 0:
+            intervalle = f"≤ {lisible(coupures[0])}" if coupures else "toutes"
+        elif i == n - 1:
+            intervalle = f"> {lisible(coupures[-1])}"
+        else:
+            intervalle = f"> {lisible(coupures[i - 1])} et ≤ {lisible(coupures[i])}"
+        classes.append({"libelle": libelle, "intervalle": intervalle, "effectif": int((nouvelle == libelle).sum())})
+    infos = {"methode": methode, "nb_classes": n, "coupures": [float(c) for c in coupures], "classes": classes}
+    return nouvelle, infos
+
+
 # ---------------------------------------------------------------- 2. Découpage
 
 def decouper(df, cible, taille_test, graine):

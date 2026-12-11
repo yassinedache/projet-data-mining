@@ -222,12 +222,14 @@
     $("#cibleSelect").title = d.decoupage ? "Réinitialisez le prétraitement pour changer de cible." : "";
     const cl = d.classes;
     $("#classesCible").innerHTML = !cl ? "" : cl.nombre > 20
-      ? `<div class="todo">${icInfo}<p>Cette colonne a <b>${nb(cl.nombre)}</b> valeurs différentes : ce n'est pas une bonne classe cible. Choisissez une colonne catégorielle.</p></div>`
+      ? `<div class="todo">${icInfo}<p>Cette colonne a <b>${nb(cl.nombre)}</b> valeurs différentes : ce n'est pas une bonne classe cible. ` +
+        (d.suggestion_cible ? "Choisissez une colonne catégorielle, ou discrétisez-la ci-dessous.</p></div>" : "Choisissez une colonne catégorielle.</p></div>")
       : cl.labels.map((l, i) => `<span class="chip"><b>${esc(l)}</b> · ${nb(cl.valeurs[i])}</span>`).join("") +
         (cl.nombre > cl.labels.length ? `<span class="chip">+ ${cl.nombre - cl.labels.length} autres</span>` : "") +
         ((d.attributs.find((a) => a.nom === d.cible) || {}).casse
           ? `<div class="todo">${icInfo}<p>Certaines classes sont la même valeur écrite autrement (majuscules, espaces). ` +
             `Corrigez-les dans <a href="#/pretraitement">Prétraitement › Standardiser les valeurs catégorielles</a>.</p></div>` : "");
+    renderDiscretisation(d);
 
     // 1. Les 10 premières lignes
     const numCols = d.apercu.colonnes.map((c, i) => (d.attributs[i] && d.attributs[i].type === "numérique" ? i : -1)).filter((i) => i >= 0);
@@ -351,6 +353,69 @@
       $("#fileError").hidden = false;
     }
     $("#file").value = "";
+  }
+
+  /* ---- Discrétisation d'une cible numérique (ex. price -> bas / moyen / élevé) */
+  const DEFINITION_DISCRETISATION = "La discrétisation regroupe des valeurs numériques en intervalles (de même largeur ou de même effectif) : " +
+    "chaque intervalle devient une classe que les modèles de classification peuvent apprendre.";
+
+  function classesHTML(infos) {
+    return `<table class="disc-table"><thead><tr><th>Classe</th><th>Intervalle de ${esc(S.donnees.cible)}</th><th class="num">Lignes</th></tr></thead><tbody>` +
+      infos.classes.map((c) => `<tr><td><b>${esc(c.libelle)}</b></td><td>${esc(c.intervalle)}</td><td class="num">${nb(c.effectif)}</td></tr>`).join("") +
+      "</tbody></table>";
+  }
+
+  function renderDiscretisation(d) {
+    const zone = $("#discretisationCible");
+    const fait = d.discretisation;
+    if (fait && fait.colonne === d.cible) {
+      zone.innerHTML = `<div class="suggestion fait"><div class="suggestion-tete"><span class="suggestion-icone" aria-hidden="true">✓</span>
+        <div><small>Cible discrétisée</small><b>${esc(fait.colonne)} : ${fait.nb_classes} classes de même ${fait.methode === "effectif" ? "effectif" : "largeur"}</b></div>
+        <button type="button" class="btn small" id="discAnnuler" ${d.decoupage ? "disabled title=\"Réinitialisez le prétraitement d'abord.\"" : ""}>Annuler la discrétisation</button></div>
+        ${classesHTML(fait)}</div>`;
+      return;
+    }
+    const s = d.suggestion_cible;
+    if (!s) { zone.innerHTML = ""; return; }
+    const options = [2, 3, 4, 5].map((n) => `<option value="${n}" ${n === s.nb_classes ? "selected" : ""}>${n} classes</option>`).join("");
+    zone.innerHTML = `<div class="suggestion"><div class="suggestion-tete"><span class="suggestion-icone" aria-hidden="true">💡</span>
+        <div><small>Suggestion : discrétiser la cible</small><b>${esc(s.titre)}</b></div></div>
+      <p class="disc-def">${esc(DEFINITION_DISCRETISATION)}</p>
+      <ul>${s.raisons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
+      <div class="disc-form">
+        <label class="field"><span>Méthode</span><select id="discMethode">
+          <option value="effectif" ${s.methode === "effectif" ? "selected" : ""}>Même effectif (quantiles)</option>
+          <option value="largeur" ${s.methode === "largeur" ? "selected" : ""}>Même largeur (intervalles égaux)</option></select></label>
+        <label class="field"><span>Nombre de classes</span><select id="discNb">${options}</select></label>
+        <button type="button" class="btn primary" id="discBtn" ${d.decoupage ? "disabled" : ""}>Discrétiser ${esc(d.cible)}</button>
+      </div>
+      <div id="discApercu"></div></div>`;
+    apercuDiscretisation();
+  }
+
+  async function apercuDiscretisation() {
+    const zone = $("#discApercu");
+    if (!zone) return;
+    try {
+      const infos = await api(`/api/cible/apercu?methode=${$("#discMethode").value}&nb_classes=${$("#discNb").value}`);
+      zone.innerHTML = "<small class=\"disc-titre\">Aperçu des classes obtenues</small>" + classesHTML(infos);
+    } catch (e) { zone.innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
+  }
+
+  async function discretiserCible() {
+    try {
+      nouvellesDonnees(await api("/api/cible/discretiser", { json: { methode: $("#discMethode").value, nb_classes: +$("#discNb").value } }));
+      renderDonnees();
+      toast(`${S.donnees.cible} discrétisé : ${S.donnees.discretisation.nb_classes} classes`);
+    } catch (e) { toast(e.message, true); }
+  }
+
+  async function annulerDiscretisation() {
+    try {
+      nouvellesDonnees(await api("/api/cible/annuler", { json: {} }));
+      renderDonnees();
+      toast(`${S.donnees.cible} : valeurs numériques d'origine remises`);
+    } catch (e) { toast(e.message, true); }
   }
 
   async function changerCible() {
@@ -830,6 +895,11 @@
     drop.addEventListener("drop", (e) => envoyerFichier(e.dataTransfer.files[0]));
     $("#fileChange").addEventListener("click", () => $("#file").click());
     $("#cibleSelect").addEventListener("change", changerCible);
+    $("#discretisationCible").addEventListener("change", (e) => { if (e.target.matches("#discMethode, #discNb")) apercuDiscretisation(); });
+    $("#discretisationCible").addEventListener("click", (e) => {
+      if (e.target.closest("#discBtn")) discretiserCible();
+      if (e.target.closest("#discAnnuler")) annulerDiscretisation();
+    });
     $("#distNum").addEventListener("change", () => renderDistribution("num"));
     $("#distCat").addEventListener("change", () => renderDistribution("cat"));
 

@@ -103,12 +103,35 @@ def _colonnes(df, cible, deja):
                     cols.append(b)
                     raisons.append(f"{b} : corrélation de {corr.loc[a, b]:.2f} avec {a}, les deux colonnes disent "
                                    f"la même chose. On garde {a} et on supprime {b}.")
+    # fuite : une colonne numérique qui sépare PARFAITEMENT les classes a été calculée à partir de la cible
+    # (ex. price_annuel = price × 12 quand la cible est price discrétisé)
+    for c in _numeriques(df, cible):
+        if c not in cols and c not in deja and _separe_parfaitement(df[c], df[cible] if cible in df.columns else None):
+            cols.append(c)
+            raisons.append(f"{c} : sépare parfaitement les classes de {cible} (aucun chevauchement entre les "
+                           "classes). Elle est sans doute calculée à partir de la cible : c'est une fuite, "
+                           "le modèle « tricherait » et ne marcherait pas sur de vraies nouvelles données.")
     if not cols:
         return _rien("Aucun attribut inutile repéré : vous pouvez passer cette étape.",
                      "Pas d'index, d'identifiant, de colonne constante ou de colonne en double.")
     return {"titre": f"Supprimer {len(cols)} attribut{'s' if len(cols) > 1 else ''} non significatif"
                      f"{'s' if len(cols) > 1 else ''}",
             "methode": None, "colonnes": cols, "raisons": raisons, "passer": False}
+
+
+def _separe_parfaitement(x, y):
+    """Vrai si, pour chaque classe, les valeurs de x sont dans un intervalle qui ne chevauche aucune autre classe."""
+    if y is None:
+        return False
+    x = pd.to_numeric(x, errors="coerce")
+    ok = x.notna() & y.notna()
+    x, y = x[ok], y[ok].astype(str)
+    if y.nunique() < 2 or y.nunique() > 20 or len(x) < 20 or x.nunique() <= y.nunique():
+        return False
+    bornes = x.groupby(y).agg(["min", "max", "count"]).sort_values("min")
+    if bornes["count"].min() < 2:
+        return False
+    return bool((bornes["max"].to_numpy()[:-1] < bornes["min"].to_numpy()[1:]).all())
 
 
 def _doublons(df, cible, deja):
@@ -304,6 +327,56 @@ def _encodage(df, cible, deja):
     return {"titre": f"{'Label Encoding' if methode == 'label' else 'One-Hot'} sur {len(choisies)} "
                      f"colonne{'s' if len(choisies) > 1 else ''}",
             "methode": methode, "colonnes": choisies, "raisons": raisons, "passer": False}
+
+
+# ---------------------------------------------------------------- classe cible numérique
+
+def cible_a_discretiser(df, cible):
+    """Vrai si la cible est numérique avec beaucoup de valeurs différentes (ex. un prix) : ce n'est pas une classe."""
+    from utils.pretraitement import en_nombres
+    if cible not in df.columns:
+        return False
+    x = en_nombres(df[cible])
+    return x.notna().mean() >= 0.9 and x.nunique() > 20
+
+
+def discretisation(df, cible):
+    """Suggestion pour discrétiser une cible numérique : méthode et nombre de classes, avec le pourquoi."""
+    from utils.pretraitement import discretiser_cible, en_nombres, lisible
+    x = en_nombres(df[cible]).dropna()
+    n = len(x)
+    nb = 3 if n >= 150 else 2
+    _, effectif = discretiser_cible(df[cible], "effectif", nb)
+    _, largeur = discretiser_cible(df[cible], "largeur", nb)
+    eff_l = [c["effectif"] for c in largeur["classes"]]
+    eff_e = [c["effectif"] for c in effectif["classes"]]
+    asym = float(x.skew())
+    raisons = [f"{cible} a {x.nunique()} valeurs différentes : un classifieur ne peut pas apprendre autant de "
+               "classes. On regroupe les valeurs en quelques intervalles."]
+    # On conseille toujours « même effectif » : classes équilibrées, donc une accuracy honnête
+    # (le hasard ne fait que 1 / nb). Avec « même largeur », une grande classe peut gonfler l'accuracy.
+    methode = "effectif"
+    majorite = max(eff_l) / sum(eff_l)
+    raisons.append(f"Même effectif (quantiles) conseillé : {' / '.join(map(str, eff_e))} lignes par classe. "
+                   f"Les classes sont équilibrées, donc deviner au hasard ne donne que {100 // nb} % : "
+                   "l'accuracy mesure vraiment ce que le modèle a appris.")
+    if min(eff_l) < 0.5 * n / nb or abs(asym) > SEUIL_ASYMETRIE:   # une classe « même largeur » presque vide
+        raisons.append(f"Avec la même largeur, les classes auraient {' / '.join(map(str, eff_l))} lignes"
+                       + (f" (distribution asymétrique, skewness {asym:.1f} : quelques valeurs très grandes "
+                          "étirent le dernier intervalle)" if abs(asym) > SEUIL_ASYMETRIE else "")
+                       + f". Un modèle qui répond toujours la plus grande classe aurait déjà {100 * majorite:.0f} % "
+                         "d'accuracy sans rien apprendre, et la petite classe serait mal apprise.")
+    else:
+        raisons.append(f"La même largeur est aussi possible ici : distribution assez symétrique (skewness "
+                       f"{asym:.1f}), classes de {' / '.join(map(str, eff_l))} lignes, intervalles plus faciles "
+                       f"à lire. Mais comparez à {100 * majorite:.0f} %, l'accuracy d'un modèle qui répond toujours la plus "
+                       "grande classe.")
+    raisons.append(f"{nb} classes : " + ("assez de lignes pour bas / moyen / élevé." if nb == 3 else
+                                        "peu de lignes, on coupe en deux à la médiane.")
+                   + f" Avec 2 classes, la coupure est la médiane ({lisible(x.median())}) : plus facile à prédire, "
+                     "mais moins précis.")
+    return {"titre": f"Discrétiser {cible} en {nb} classes de même {'effectif' if methode == 'effectif' else 'largeur'}",
+            "methode": methode, "nb_classes": nb, "raisons": raisons}
 
 
 SUGGESTIONS = {"types": _types, "colonnes": _colonnes, "doublons": _doublons, "categories": _categories,

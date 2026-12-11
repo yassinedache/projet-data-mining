@@ -77,7 +77,8 @@ ETAPES = [
      "aide": "Bornes Q1 − 1,5 × IQR et Q3 + 1,5 × IQR, calculées sur le train. Une colonne avec IQR = 0 est ignorée."},
     {"id": "normalisation", "phase": "apres", "titre": "Normalisation", "responsable": "Akram",
      "fonction": "normaliser", "colonnes": "numeriques",
-     "methodes": [["minmax", "Min-Max (entre 0 et 1)"], ["zscore", "Z-score (moyenne 0, écart-type 1)"]],
+     "methodes": [["minmax", "Min-Max (entre 0 et 1, pas de valeurs négatives)"],
+                  ["zscore", "Z-score (moyenne 0, écart-type 1 : donne des valeurs négatives)"]],
      "aide": "Min, max, moyenne et écart-type du train. Indispensable pour KNN, inutile pour les arbres."},
     {"id": "encodage", "phase": "apres", "titre": "Encodage", "responsable": "Akram",
      "fonction": "encoder", "colonnes": "categorielles",
@@ -341,12 +342,14 @@ def traiter_outliers(X_train, X_test, methode=None, colonnes=(), **options):
 
 def normaliser(X_train, X_test, methode=None, colonnes=(), **options):
     """Le scaler apprend sur le TRAIN (min/max ou moyenne/écart-type) puis on l'applique au test.
-    "minmax" : entre 0 et 1 ; "zscore" : moyenne 0 et écart-type 1. Renvoie (X_train, X_test, appliquer, message)."""
+    "minmax" : entre 0 et 1, jamais négatif (une valeur du test plus petite que le min du train devient 0,
+               plus grande que le max devient 1) ; "zscore" : moyenne 0 et écart-type 1 (valeurs négatives possibles).
+    Renvoie (X_train, X_test, appliquer, message)."""
     _verifier(colonnes)
     colonnes = list(colonnes)
     _numeriques(X_train, colonnes)
 
-    scaler = MinMaxScaler() if methode == "minmax" else StandardScaler()
+    scaler = MinMaxScaler(clip=True) if methode == "minmax" else StandardScaler()
     scaler.fit(X_train[colonnes])                     # apprend sur le train seulement
 
     def appliquer(df):

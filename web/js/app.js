@@ -15,6 +15,12 @@
     : typeof v === "number" ? v.toLocaleString("fr-FR", { maximumFractionDigits: d }) : esc(v);
   const pct = (v) => (v === null || v === undefined) ? "—" : (v * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " %";
   const icInfo = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>';
+  const svg = (taille, chemins) => `<svg viewBox="0 0 24 24" width="${taille}" height="${taille}" fill="none" stroke="currentColor" ` +
+    `stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${chemins}</svg>`;
+  const icAmpoule = svg(20, '<path d="M9 18h6M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/>');
+  const icValide = svg(20, '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/>');
+  const icMagie = svg(15, '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>');
+  const icAnnuler = svg(15, '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>');
   const icCode = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>';
   const icTrophee = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4ZM17 6h3v2a3 3 0 0 1-3 3M7 6H4v2a3 3 0 0 0 3 3"/></svg>';
 
@@ -369,16 +375,16 @@
     const zone = $("#discretisationCible");
     const fait = d.discretisation;
     if (fait && fait.colonne === d.cible) {
-      zone.innerHTML = `<div class="suggestion fait"><div class="suggestion-tete"><span class="suggestion-icone" aria-hidden="true">✓</span>
+      zone.innerHTML = `<div class="suggestion fait"><div class="suggestion-tete"><span class="suggestion-icone">${icValide}</span>
         <div><small>Cible discrétisée</small><b>${esc(fait.colonne)} : ${fait.nb_classes} classes de même ${fait.methode === "effectif" ? "effectif" : "largeur"}</b></div>
-        <button type="button" class="btn small" id="discAnnuler" ${d.decoupage ? "disabled title=\"Réinitialisez le prétraitement d'abord.\"" : ""}>Annuler la discrétisation</button></div>
+        <button type="button" class="btn small suggestion-btn" id="discAnnuler" ${d.decoupage ? "disabled title=\"Réinitialisez le prétraitement d'abord.\"" : ""}>${icAnnuler}Annuler la discrétisation</button></div>
         ${classesHTML(fait)}</div>`;
       return;
     }
     const s = d.suggestion_cible;
     if (!s) { zone.innerHTML = ""; return; }
     const options = [2, 3, 4, 5].map((n) => `<option value="${n}" ${n === s.nb_classes ? "selected" : ""}>${n} classes</option>`).join("");
-    zone.innerHTML = `<div class="suggestion"><div class="suggestion-tete"><span class="suggestion-icone" aria-hidden="true">💡</span>
+    zone.innerHTML = `<div class="suggestion"><div class="suggestion-tete"><span class="suggestion-icone">${icAmpoule}</span>
         <div><small>Suggestion : discrétiser la cible</small><b>${esc(s.titre)}</b></div></div>
       <p class="disc-def">${esc(DEFINITION_DISCRETISATION)}</p>
       <ul>${s.raisons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
@@ -477,9 +483,9 @@
   /* Suggestion calculée sur les données par utils/suggestions.py : méthode + colonnes + pourquoi. */
   function suggestionHTML(s) {
     const bouton = s.passer ? ""
-      : `<button type="button" class="btn small" data-role="suggestion">${s.etape === "decoupage" ? "Utiliser ces réglages" : "Utiliser la suggestion"}</button>`;
+      : `<button type="button" class="btn small suggestion-btn" data-role="suggestion">${icMagie}${s.etape === "decoupage" ? "Utiliser ces réglages" : "Utiliser la suggestion"}</button>`;
     return `<div class="suggestion${s.passer ? " rien" : ""}">
-      <div class="suggestion-tete"><span class="suggestion-icone" aria-hidden="true">💡</span><div><small>Suggestion</small><b>${esc(s.titre)}</b></div>${bouton}</div>
+      <div class="suggestion-tete"><span class="suggestion-icone">${s.passer ? icValide : icAmpoule}</span><div><small>${s.passer ? "Rien à faire" : "Suggestion"}</small><b>${esc(s.titre)}</b></div>${bouton}</div>
       ${s.raisons && s.raisons.length ? `<ul>${s.raisons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}</div>`;
   }
 

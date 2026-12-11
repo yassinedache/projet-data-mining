@@ -21,7 +21,6 @@ from utils.chargement import est_numerique, nombres_en_texte, valeurs_en_double
 from utils.dessin_arbre import nombre as _n
 
 SEUIL_MANQUANTES_COLONNE = 0.5     # plus de 50 % de vide : la colonne n'apporte presque rien
-SEUIL_SUPPRESSION_LIGNES = 0.05    # moins de 5 % de lignes touchées : on peut les supprimer sans perdre grand-chose
 SEUIL_ASYMETRIE = 1.0              # |skewness| > 1 : distribution asymétrique, la médiane résiste mieux que la moyenne
 SEUIL_REDONDANCE = 0.98            # corrélation > 0,98 : deux colonnes disent la même chose
 MAX_ONEHOT = 10                    # au-delà de 10 catégories, le One-Hot crée trop de colonnes
@@ -275,32 +274,25 @@ def _manquantes(df, cible, deja):
     if not cols:
         return _rien("Aucune valeur manquante dans le train : vous pouvez passer cette étape.")
     lignes = int(X[cols].isna().any(axis=1).sum())
-    raisons = []
-    if lignes / len(X) <= SEUIL_SUPPRESSION_LIGNES:
-        methode = "supprimer"
-        titre = f"Supprimer les {lignes} lignes incomplètes ({_pct(lignes, len(X))} du train)"
-        raisons.append(f"Seulement {lignes} ligne{'s' if lignes > 1 else ''} sur {len(X)} "
-                       f"{'ont' if lignes > 1 else 'a'} un vide : on les supprime sans perdre grand-chose, "
-                       "et on n'invente aucune valeur.")
-    else:
-        methode = "auto"
-        titre = "Remplacer : médiane (numériques) et mode (catégoriels)"
-        raisons.append(f"{lignes} lignes sur {len(X)} ({_pct(lignes, len(X))}) ont un vide : les supprimer ferait "
-                       "perdre trop de données, on remplace plutôt les vides.")
-    si = "Si vous préférez remplacer — " if methode == "supprimer" else ""
+    # on remplace toujours plutôt que de supprimer : chaque ligne garde ses autres valeurs, utiles au modèle
+    methode = "auto"
+    titre = "Remplacer : médiane (numériques) et mode (catégoriels)"
+    raisons = [f"{lignes} ligne{'s' if lignes > 1 else ''} sur {len(X)} ({_pct(lignes, len(X))}) "
+               f"{'ont' if lignes > 1 else 'a'} un vide. On remplace les vides au lieu de supprimer les lignes : "
+               "chaque ligne garde toutes ses autres valeurs, et le modèle apprend sur plus de données."]
     for c in cols:
         n = int(X[c].isna().sum())
         if est_numerique(X[c]):
             asym = float(X[c].astype(float).skew())
             if abs(asym) > SEUIL_ASYMETRIE:
-                raisons.append(f"{si}{c} : {n} vide{'s' if n > 1 else ''}, distribution asymétrique (skewness {asym:.1f}) : "
+                raisons.append(f"{c} : {n} vide{'s' if n > 1 else ''}, distribution asymétrique (skewness {asym:.1f}) : "
                                "la médiane est meilleure que la moyenne, qui est tirée par les valeurs extrêmes.")
             else:
-                raisons.append(f"{si}{c} : {n} vide{'s' if n > 1 else ''}, distribution plutôt symétrique "
+                raisons.append(f"{c} : {n} vide{'s' if n > 1 else ''}, distribution plutôt symétrique "
                                f"(skewness {asym:.1f}) : médiane et moyenne sont proches, les deux conviennent.")
         else:
             mode = X[c].mode()
-            raisons.append(f"{si}{c} : {n} vide{'s' if n > 1 else ''}, attribut catégoriel : on prend le mode, la valeur "
+            raisons.append(f"{c} : {n} vide{'s' if n > 1 else ''}, attribut catégoriel : on prend le mode, la valeur "
                            f"la plus fréquente{f' ({mode.iloc[0]})' if len(mode) else ''}.")
     return {"titre": titre, "methode": methode, "colonnes": cols, "raisons": raisons, "passer": False}
 
@@ -344,14 +336,10 @@ def _outliers(df, cible, deja):
     if not cols:
         return _rien("Aucune valeur aberrante selon la règle de l'IQR : vous pouvez passer cette étape.", note)
     n = int(lignes.sum())
-    if n / len(df) <= SEUIL_SUPPRESSION_LIGNES:
-        methode = "supprimer"
-        raisons.insert(0, f"{n} ligne{'s' if n > 1 else ''} touchée{'s' if n > 1 else ''} ({_pct(n, len(df))} du train) : "
-                          "on peut les supprimer sans perdre beaucoup de données.")
-    else:
-        methode = "clip"
-        raisons.insert(0, f"{n} lignes touchées ({_pct(n, len(df))} du train) : les supprimer ferait perdre trop de "
-                          "données. On les ramène aux bornes : la ligne reste, seule la valeur extrême est réduite.")
+    methode = "clip"      # on remplace toujours (ramener aux bornes) plutôt que de supprimer des lignes
+    raisons.insert(0, f"{n} ligne{'s' if n > 1 else ''} touchée{'s' if n > 1 else ''} ({_pct(n, len(df))} du train). "
+                      "On ramène chaque valeur extrême à la borne la plus proche au lieu de supprimer la ligne : "
+                      "la ligne reste, avec toutes ses autres valeurs, et seule la valeur extrême est réduite.")
     if note:
         raisons.append(note)
     raisons.append("Les arbres (C4.5, CART) sont peu sensibles aux valeurs aberrantes ; KNN et Naïve Bayes "
@@ -372,14 +360,14 @@ def _normalisation(df, cible, deja):
         raisons.append(f"Les échelles sont très différentes : {grande} varie sur {_n(etendues[grande])}, "
                        f"{petite} sur {_n(etendues[petite])}. Sans normalisation, KNN ne regarderait presque que "
                        f"{grande} dans le calcul des distances.")
+    methode = "minmax"
+    raisons.append("Min-Max met toutes les colonnes entre 0 et 1 : pas de valeurs négatives, et 0 = le minimum, "
+                   "1 = le maximum du train, facile à lire. Le Z-score, lui, donne des valeurs négatives "
+                   "(tout ce qui est sous la moyenne).")
     extremes = [c for c in cols if df[c].nunique() >= MIN_VALEURS_CONTINUES and _a_des_extremes(df[c].astype(float))]
     if extremes:
-        methode = "zscore"
-        raisons.append(f"Il reste des valeurs extrêmes ({', '.join(extremes[:4])}) : avec Min-Max elles écraseraient "
-                       "toutes les autres valeurs près de 0. Le Z-score les supporte mieux.")
-    else:
-        methode = "minmax"
-        raisons.append("Pas de valeurs extrêmes : Min-Max met toutes les colonnes entre 0 et 1, simple à lire.")
+        raisons.append(f"Attention : il reste des valeurs extrêmes ({', '.join(extremes[:4])}). Elles poussent les "
+                       "autres valeurs vers 0 : faites d'abord l'étape des valeurs aberrantes (« Ramener aux bornes »).")
     exclues = [c for c in _numeriques(df, cible) if c not in deja and c not in cols]
     if exclues:
         raisons.append(f"{', '.join(exclues)} : seulement 2 valeurs (0/1), pas besoin de les normaliser.")

@@ -104,7 +104,11 @@ select:focus, input:focus { outline: 2px solid rgba(26, 115, 232, .35); border-c
 .file-name { font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-meta { color: var(--muted); font-size: 13.5px; }
 .file-info .btn { flex: none; white-space: nowrap; }
-#cibleCard { scroll-margin-top: 80px; }   /* le titre ne passe pas sous la barre de menu */
+#cibleCard { scroll-margin-top: 80px; }
+.bascule { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; flex: none; }
+.bascule button { border: 0; background: #fff; font: inherit; font-size: 13px; font-weight: 600; padding: 7px 12px; color: var(--muted); cursor: pointer; }
+.bascule button + button { border-left: 1px solid var(--line); }
+.bascule button.actif { background: var(--blue); color: #fff; }   /* le titre ne passe pas sous la barre de menu */
 @media (max-width: 600px) { .file-info { flex-wrap: wrap; } }
 .cible-row { display: flex; gap: 24px; align-items: flex-end; flex-wrap: wrap; }
 .cible-row .field { min-width: 240px; }

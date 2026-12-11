@@ -399,6 +399,7 @@ def encoder(X_train, X_test, methode=None, colonnes=(), **options):
                 df[c] = df[c].map(lambda v: codes[c].get(str(v), -1) if pd.notna(v) else np.nan)
         return df
 
+    appliquer.libelles = {c: {i: v for v, i in codes[c].items()} for c in colonnes}   # pour réafficher le texte
     detail = "; ".join(f"{c} : {', '.join(f'{v}={i}' for v, i in list(codes[c].items())[:4])}"
                        f"{'…' if len(codes[c]) > 4 else ''}" for c in colonnes[:3])
     return appliquer(X_train), appliquer(X_test), appliquer, f"Label Encoding sur {_pluriel(len(colonnes), 'colonne')} ({detail})"

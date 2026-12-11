@@ -525,7 +525,19 @@
 
     const numCols = d.apercu.colonnes.map((c, i) => (d.attributs[i] && d.attributs[i].type === "numérique" ? i : -1)).filter((i) => i >= 0);
     $("#apercuPreTitre").textContent = train ? "Données d'entraînement après prétraitement (10 premières lignes)" : "Données après prétraitement (10 premières lignes)";
-    $("#apercuPre").innerHTML = tableau(d.apercu.colonnes, d.apercu.lignes, numCols);
+    // Après la normalisation : par défaut on montre les valeurs réelles (lisibles) ; un bouton montre les valeurs
+    // normalisées, celles que le modèle utilise vraiment.
+    const reel = d.apercu_reel && S.vueApercu !== "modele";
+    const ap = reel ? d.apercu_reel : d.apercu;
+    $("#apercuVue").hidden = !d.apercu_reel;
+    $$("#apercuVue button").forEach((b) => b.classList.toggle("actif", (b.dataset.vue === "modele") !== reel));
+    const transformees = [...d.normalisees, ...d.encodees];
+    $("#apercuVueAide").textContent = !d.apercu_reel ? "Ce tableau se met à jour après chaque étape."
+      : reel ? `Valeurs réelles : ${transformees.join(", ")} sont affichées comme dans le fichier. Le modèle, lui, reçoit les valeurs transformées (bouton à droite).`
+      : "Valeurs vues par le modèle : " + [d.normalisees.length ? `${d.normalisees.join(", ")} normalisées (même échelle, pour que KNN compare des distances justes)` : "",
+          d.encodees.length ? `${d.encodees.join(", ")} encodées en nombres` : ""].filter(Boolean).join(" ; ") + ".";
+    const numAp = ap.colonnes.map((c, i) => (ap.lignes.some((l) => typeof l[i] === "number") ? i : -1)).filter((i) => i >= 0);
+    $("#apercuPre").innerHTML = tableau(ap.colonnes, ap.lignes, numAp);
 
     const pret = (d.etape ?? 0) >= nbSimple(), dec = d.decoupage, carte = $("#decoupageCard");
     const actif = pret && (d.etape ?? 0) === nbSimple() && !dec;
@@ -901,6 +913,12 @@
     drop.addEventListener("drop", (e) => envoyerFichier(e.dataTransfer.files[0]));
     $("#fileChange").addEventListener("click", () => $("#file").click());
     $("#cibleSelect").addEventListener("change", changerCible);
+    $("#apercuVue").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-vue]");
+      if (!b) return;
+      S.vueApercu = b.dataset.vue;
+      renderPretraitement();
+    });
     $("#allerCible").addEventListener("click", () => $("#cibleCard").scrollIntoView({ behavior: "smooth", block: "start" }));
     $("#discretisationCible").addEventListener("change", (e) => { if (e.target.matches("#discMethode, #discNb")) apercuDiscretisation(); });
     $("#discretisationCible").addEventListener("click", (e) => {

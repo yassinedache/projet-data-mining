@@ -50,12 +50,12 @@ def propre(valeur):
     """Convertit une valeur pandas/numpy en valeur JSON (NaN devient None)."""
     if valeur is None:
         return None
-    if isinstance(valeur, (np.integer,)):
+    if isinstance(valeur, (np.bool_, bool)):          # avant int : en Python, True est aussi un int
+        return bool(valeur)
+    if isinstance(valeur, (int, np.integer)):
         return int(valeur)
     if isinstance(valeur, (float, np.floating)):
         return None if np.isnan(valeur) else round(float(valeur), 4)
-    if isinstance(valeur, (np.bool_, bool)):
-        return bool(valeur)
     if pd.isna(valeur):
         return None
     return str(valeur)

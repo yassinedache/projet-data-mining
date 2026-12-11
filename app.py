@@ -17,6 +17,8 @@ try:
 except ImportError as e:
     sys.exit(f"Bibliothèque manquante : {e.name}. Dans le dossier du projet, lancez : pip install -r requirements.txt")
 
+import pandas as pd
+
 from modeles import MODELES
 from utils import chargement, evaluation, exemples, prediction, pretraitement, suggestions
 
@@ -64,8 +66,44 @@ def donnees_affichees():
     return ETAT["df"]
 
 
+def echelles_courantes():
+    """Pour chaque colonne normalisée : (a, b) tels que valeur réelle = valeur normalisée * a + b."""
+    echelles = {}
+    for t in ETAT["transfos"]:
+        echelles.update(getattr(t, "echelles", {}))
+    return echelles
+
+
+def libelles_courants():
+    """Pour chaque colonne en Label Encoding : {code: texte d'origine}."""
+    libelles = {}
+    for t in ETAT["transfos"]:
+        libelles.update(getattr(t, "libelles", {}))
+    return libelles
+
+
+def apercu_reel(df, echelles, libelles):
+    """Les 10 premières lignes en valeurs réelles : colonnes normalisées remises à leur échelle, codes du Label
+    Encoding remis en texte. Pour l'affichage seulement : le modèle, lui, apprend sur les valeurs transformées."""
+    lignes = df.head(10).copy()
+    for c, (a, b) in echelles.items():
+        if c in lignes.columns:
+            lignes[c] = lignes[c].astype(float) * a + b
+    for c, codes in libelles.items():
+        if c in lignes.columns:
+            lignes[c] = lignes[c].map(lambda v: codes.get(int(v), "inconnue") if pd.notna(v) else None)
+    return {"colonnes": list(lignes.columns),
+            "lignes": [[chargement.propre(v) for v in ligne] for ligne in lignes.itertuples(index=False)]}
+
+
 def resume():
     r = chargement.resume(donnees_affichees(), ETAT["nom"], ETAT["cible"])
+    echelles = echelles_courantes() if split_reel() else {}
+    libelles = libelles_courants() if split_reel() else {}
+    r["normalisees"] = [c for c in echelles if c in r["apercu"]["colonnes"]]
+    r["encodees"] = [c for c in libelles if c in r["apercu"]["colonnes"]]
+    r["apercu_reel"] = (apercu_reel(donnees_affichees(), echelles, libelles)
+                        if r["normalisees"] or r["encodees"] else None)
     r["vue"] = "train" if split_reel() else "tout"
     r["historique"] = ETAT["historique"]
     r["traitees"] = ETAT["traitees"]
@@ -407,9 +445,7 @@ def entrainer():
         try:
             # "echelles" : pour chaque colonne normalisée, valeur réelle = valeur normalisée * a + b
             # (les arbres affichent leurs seuils en valeurs réelles)
-            echelles = {}
-            for t in ETAT["transfos"]:
-                echelles.update(getattr(t, "echelles", {}))
+            echelles = echelles_courantes()
             resultat["details"] = module.details(modele, {**ETAT["split"], "echelles": echelles})
         except NotImplementedError:
             resultat["details"] = None

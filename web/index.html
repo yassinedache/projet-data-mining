@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ModSim | Prétraitement et classification</title>
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/app.css?v=29">
+<link rel="stylesheet" href="css/app.css?v=30">
 </head>
 <body>
 <header class="top">
@@ -181,8 +181,10 @@
         <div class="etapes-liste" id="etapesApres"></div>
 
         <div class="card">
-          <h2 id="apercuPreTitre">Données après prétraitement (10 premières lignes)</h2>
-          <p class="hint">Ce tableau se met à jour après chaque étape.</p>
+          <div class="card-head"><h2 id="apercuPreTitre">Données après prétraitement (10 premières lignes)</h2>
+            <div class="bascule" id="apercuVue" role="group" aria-label="Valeurs affichées" hidden>
+              <button type="button" data-vue="reel">Valeurs réelles</button><button type="button" data-vue="modele">Valeurs vues par le modèle</button></div></div>
+          <p class="hint" id="apercuVueAide">Ce tableau se met à jour après chaque étape.</p>
           <div class="table-wrap"><table class="data" id="apercuPre"></table></div>
         </div>
         <div class="card">
@@ -291,6 +293,6 @@
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="vendor/chart.umd.min.js"></script>
-<script src="js/app.js?v=29"></script>
+<script src="js/app.js?v=30"></script>
 </body>
 </html>

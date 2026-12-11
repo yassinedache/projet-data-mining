@@ -25,6 +25,10 @@ SEUIL_SUPPRESSION_LIGNES = 0.05    # moins de 5 % de lignes touchées : on peut 
 SEUIL_ASYMETRIE = 1.0              # |skewness| > 1 : distribution asymétrique, la médiane résiste mieux que la moyenne
 SEUIL_REDONDANCE = 0.98            # corrélation > 0,98 : deux colonnes disent la même chose
 MAX_ONEHOT = 10                    # au-delà de 10 catégories, le One-Hot crée trop de colonnes
+SEUIL_DOMINANTE = 0.95             # la même valeur sur 95 % des lignes : la colonne est presque constante
+SEUIL_DOMINANTE_INFO = 0.80        # à partir de 80 %, on explique pourquoi on garde quand même la colonne
+SEUIL_LIEN = 0.05                  # p-value > 0,05 : aucun lien prouvé entre la colonne et la classe cible
+MIN_LIGNES_TEST = 50               # en dessous, un test statistique ne prouve rien : on ne s'en sert pas
 MIN_VALEURS_CONTINUES = 6          # 5 valeurs ou moins (ex. étages 1 à 4) : pas de valeur aberrante, ce sont des catégories
 
 
@@ -70,7 +74,34 @@ def _types(df, cible, deja):
             "methode": "numerique", "colonnes": cols, "raisons": raisons, "passer": False}
 
 
-def _colonnes(df, cible, deja):
+def _p(p):
+    return "p < 0.001" if p < 0.001 else f"p = {p:.3f}" if p < 0.01 else f"p = {p:.2f}"
+
+
+def _lien_avec_cible(x, y):
+    """Le lien entre une colonne et la classe cible : (p-value, nom du test), ou None si on ne peut pas tester.
+    Colonne catégorielle ou à peu de valeurs : test du khi-deux (tableau colonne × classe).
+    Colonne numérique continue : test de Kruskal-Wallis (les classes ont-elles des valeurs différentes ?).
+    p petite (< 0,05) = lien prouvé ; p grande = la colonne se répartit pareil dans toutes les classes."""
+    from scipy.stats import chi2_contingency, kruskal
+    ok = x.notna() & y.notna()
+    x, y = x[ok], y[ok].astype(str)
+    if len(x) < MIN_LIGNES_TEST or not 2 <= y.nunique() <= 20 or x.nunique() < 2:
+        return None
+    try:
+        if x.nunique() <= 10 or not est_numerique(x):
+            if x.nunique() > 20:
+                return None                      # trop de catégories : le khi-deux n'est pas fiable
+            tableau = pd.crosstab(x.astype(str), y)
+            return float(chi2_contingency(tableau)[1]), "du khi-deux"
+        xn = pd.to_numeric(x, errors="coerce")
+        groupes = [g for g in (xn[y == k].dropna() for k in y.unique()) if len(g)]
+        return float(kruskal(*groupes).pvalue), "de Kruskal-Wallis"
+    except ValueError:
+        return None
+
+
+def _colonnes(df, cible, deja, cible_brute=None):
     n = len(df)
     raisons, cols = [], []
     for c in df.columns:
@@ -103,17 +134,68 @@ def _colonnes(df, cible, deja):
                     cols.append(b)
                     raisons.append(f"{b} : corrélation de {corr.loc[a, b]:.2f} avec {a}, les deux colonnes disent "
                                    f"la même chose. On garde {a} et on supprime {b}.")
-    # fuite : une colonne numérique qui sépare PARFAITEMENT les classes a été calculée à partir de la cible
-    # (ex. price_annuel = price × 12 quand la cible est price discrétisé)
+    # fuite : une colonne calculée à partir de la cible (ex. price_annuel = price × 12 quand la cible est price).
+    # Si la cible est numérique (ou l'était avant la discrétisation) : corrélation ~1 avec elle ;
+    # sinon : la colonne sépare parfaitement les classes.
+    y = df[cible] if cible in df.columns else None
+    brute = cible_brute if cible_brute is not None else (y if y is not None and est_numerique(y) else None)
     for c in _numeriques(df, cible):
-        if c not in cols and c not in deja and _separe_parfaitement(df[c], df[cible] if cible in df.columns else None):
+        if c in cols or c in deja:
+            continue
+        r = None
+        if brute is not None:
+            r = pd.to_numeric(df[c], errors="coerce").corr(pd.to_numeric(brute.reindex(df.index), errors="coerce"))
+        if r is not None and abs(r) > SEUIL_REDONDANCE:
+            cols.append(c)
+            raisons.append(f"{c} : corrélation de {abs(r):.2f} avec la cible {cible}"
+                           + (" (avant la discrétisation)" if cible_brute is not None else "")
+                           + " dans la matrice de corrélation : elle est calculée à partir de la cible. C'est une "
+                             "fuite : le modèle « tricherait » et ne marcherait pas sur de vraies nouvelles données.")
+        elif brute is None and _separe_parfaitement(df[c], y):
             cols.append(c)
             raisons.append(f"{c} : sépare parfaitement les classes de {cible} (aucun chevauchement entre les "
                            "classes). Elle est sans doute calculée à partir de la cible : c'est une fuite, "
                            "le modèle « tricherait » et ne marcherait pas sur de vraies nouvelles données.")
+
+    # colonnes sans effet sur la cible : presque la même valeur partout, ou aucun lien prouvé avec la classe
+    gardees = []
+    if y is not None:
+        restantes = [c for c in df.columns if c != cible and c not in cols and c not in deja]
+        inutiles = []
+        for c in restantes:
+            comptes = df[c].value_counts(normalize=True)
+            if comptes.empty:
+                continue
+            dominante, part = comptes.index[0], float(comptes.iloc[0])
+            lien = _lien_avec_cible(df[c], y)
+            sans_lien = lien is not None and lien[0] > SEUIL_LIEN
+            if part >= SEUIL_DOMINANTE and (lien is None or sans_lien):
+                inutiles.append((c, f"{c} : « {_n(dominante) if isinstance(dominante, float) else dominante} » sur "
+                                    f"{round(100 * part)} % des lignes, presque la même valeur partout"
+                                    + (f", et aucun lien avec {cible} (test {lien[1]} : {_p(lien[0])}, au-dessus du seuil de 0.05)"
+                                       if sans_lien else "")
+                                    + ". Elle n'aide pas à distinguer les classes."))
+            elif sans_lien:
+                inutiles.append((c, f"{c} : aucun lien prouvé avec {cible} (test {lien[1]} : {_p(lien[0])}, au-dessus du seuil de 0.05). "
+                                    "Ses valeurs se répartissent presque pareil dans toutes les classes : elle "
+                                    "n'aide pas le modèle et ajoute du bruit."))
+            elif part >= SEUIL_DOMINANTE_INFO and lien is not None:
+                gardees.append(f"{c} est gardée : « {dominante} » sur {round(100 * part)} % des lignes, mais elle "
+                               f"est liée à {cible} (test {lien[1]} : {_p(lien[0])}, sous le seuil de 0.05). "
+                               "Les lignes rares disent quelque chose sur la classe.")
+        if len(restantes) - len(inutiles) >= 2:       # on garde toujours au moins 2 attributs
+            for c, raison in inutiles:
+                cols.append(c); raisons.append(raison)
     if not cols:
         return _rien("Aucun attribut inutile repéré : vous pouvez passer cette étape.",
-                     "Pas d'index, d'identifiant, de colonne constante ou de colonne en double.")
+                     "Pas d'index, d'identifiant, de colonne constante, de colonne en double ni de colonne sans "
+                     "lien avec la classe cible.")
+    if gardees:
+        raisons += gardees
+    if any("aucun lien" in r for r in raisons):
+        raisons.append("p-value : la probabilité d'observer ces données si la colonne n'avait aucun lien avec la "
+                       "classe. Au-dessus de 0,05, on ne peut pas dire qu'il y a un lien. Le test regarde la colonne "
+                       "seule : vous pouvez la garder si vous pensez qu'elle compte avec d'autres.")
     return {"titre": f"Supprimer {len(cols)} attribut{'s' if len(cols) > 1 else ''} non significatif"
                      f"{'s' if len(cols) > 1 else ''}",
             "methode": None, "colonnes": cols, "raisons": raisons, "passer": False}
@@ -384,10 +466,13 @@ SUGGESTIONS = {"types": _types, "colonnes": _colonnes, "doublons": _doublons, "c
                "normalisation": _normalisation, "encodage": _encodage}
 
 
-def suggerer(etape, df, cible, deja=()):
+def suggerer(etape, df, cible, deja=(), cible_brute=None):
     """Suggestion pour l'étape `etape` (id de ETAPES), calculée sur df (le train après le découpage).
-    deja : colonnes déjà traitées à cette étape (elles ne sont plus proposées)."""
+    deja : colonnes déjà traitées à cette étape (elles ne sont plus proposées).
+    cible_brute : les valeurs numériques de la cible avant la discrétisation (pour repérer les fuites)."""
     fonction = SUGGESTIONS.get(etape)
     if fonction is None or df is None or df.empty:
         return None
+    if etape == "colonnes":
+        return _colonnes(df, cible, set(deja), cible_brute)
     return fonction(df, cible, set(deja))

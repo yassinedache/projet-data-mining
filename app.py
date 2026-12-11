@@ -107,7 +107,9 @@ def suggestion_courante():
         if ETAT["etape"] >= len(pretraitement.ETAPES):
             return None
         etape = pretraitement.ETAPES[ETAT["etape"]]["id"]
-        s = suggestions.suggerer(etape, donnees_affichees(), ETAT["cible"], ETAT["traitees"].get(etape, []))
+        d = ETAT["discretisation"]
+        brute = d["brut"]["courant"] if d and d["colonne"] == ETAT["cible"] else None
+        s = suggestions.suggerer(etape, donnees_affichees(), ETAT["cible"], ETAT["traitees"].get(etape, []), brute)
         return {"etape": etape, **s} if s else None
     except Exception:              # une suggestion ratée ne doit jamais bloquer le prétraitement
         app.logger.exception("suggestion impossible")

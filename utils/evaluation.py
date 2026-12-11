@@ -2,7 +2,7 @@
 
 Responsable : Salim.
 
-Les mêmes métriques qu'au TP2 (accuracy, précision, rappel, F1, matrice de confusion, courbe ROC),
+Les métriques (accuracy, précision, rappel, F1, matrice de confusion, courbe ROC),
 calculées sur le jeu de TEST, pour pouvoir comparer KNN, Naïve Bayes, C4.5 et CART.
 """
 

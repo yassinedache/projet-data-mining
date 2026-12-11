@@ -377,7 +377,7 @@
     const etat = apres && !d.decoupage ? "verrou" : i < courant ? "faite" : i === courant ? "active" : "verrou";
     const faits = d.historique.filter((h) => h.startsWith(`${e.titre} :`)).map((h) => h.slice(e.titre.length + 3));
     const tete = `<div class="etape-head"><div class="etape-titre"><span class="step-num">${etat === "faite" ? "✓" : numeroAffiche(i)}</span><h2>${esc(e.titre)}</h2></div>
-      <div class="row"><span class="tag">${esc(e.tp)}</span><span class="owner">${esc(e.responsable)}</span></div></div>`;
+      <div class="row"><span class="owner">${esc(e.responsable)}</span></div></div>`;
     if (etat === "faite") {
       return `<div class="card etape faite" data-etape="${e.id}">${tete}<p class="etape-resume">${faits.length ? faits.map(esc).join(" · ") : "Étape passée"}</p></div>`;
     }

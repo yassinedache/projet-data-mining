@@ -116,7 +116,7 @@ def accueil():
 
 @app.get("/exemple/<nom>")
 def fichier_exemple(nom):
-    """Les fichiers d'exemple du TP (boutons « Utiliser le dataset d'exemple »)."""
+    """Les fichiers d'exemple (boutons « Utiliser le dataset d'exemple »)."""
     return send_from_directory(EXEMPLES, nom)
 
 

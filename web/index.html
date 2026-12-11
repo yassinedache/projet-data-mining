@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ModSim | Prétraitement et classification</title>
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/app.css?v=25">
+<link rel="stylesheet" href="css/app.css?v=26">
 </head>
 <body>
 <header class="top">
@@ -51,7 +51,7 @@
       <ol class="how six">
         <li><b>Importer</b><span>Un fichier CSV, Excel (une seule feuille) ou ARFF.</span></li>
         <li><b>Visualiser</b><span>Aperçu, types, valeurs manquantes, statistiques, distributions et corrélations.</span></li>
-        <li><b>Prétraiter</b><span>Les techniques du TP1 : doublons, valeurs manquantes, outliers, normalisation, encodage.</span></li>
+        <li><b>Prétraiter</b><span>Doublons, valeurs manquantes, outliers, normalisation, encodage.</span></li>
         <li><b>Classifier</b><span>KNN, Naïve Bayes, C4.5 et CART, avec leurs paramètres.</span></li>
         <li><b>Évaluer</b><span>Accuracy, précision, rappel, F1, matrice de confusion et courbe ROC.</span></li>
         <li><b>Prédire</b><span>Saisir une nouvelle ligne et obtenir sa classe.</span></li>
@@ -82,7 +82,7 @@
           <div class="file-details"><div class="file-name" id="fileName"></div><div class="file-meta" id="fileMeta"></div></div>
           <button type="button" class="btn small" id="fileChange">Changer de fichier</button>
         </div>
-        <div class="row mt"><button type="button" class="btn" id="demoBtn">Utiliser le dataset d'exemple (housing du TP1)</button><span class="hint" style="margin:0">ou importez votre propre fichier</span></div>
+        <div class="row mt"><button type="button" class="btn" id="demoBtn">Utiliser le dataset d'exemple (housing)</button><span class="hint" style="margin:0">ou importez votre propre fichier</span></div>
         <p class="error" id="fileError" hidden></p>
         <div id="warnBox"></div>
       </div>
@@ -150,7 +150,7 @@
   <section class="view" data-view="pretraitement" hidden>
     <div class="wrap">
       <h1 class="page-title">Prétraitement</h1>
-      <p class="page-sub" id="preSub">Appliquez les techniques du TP1, une étape à la fois.</p>
+      <p class="page-sub" id="preSub">Une étape à la fois, dans l'ordre.</p>
       <div id="preVide"></div>
       <div id="preContenu" hidden>
         <div class="kpis" id="kpisPre"></div>
@@ -286,6 +286,6 @@
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="vendor/chart.umd.min.js"></script>
-<script src="js/app.js?v=25"></script>
+<script src="js/app.js?v=26"></script>
 </body>
 </html>

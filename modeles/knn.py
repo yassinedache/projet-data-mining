@@ -93,7 +93,7 @@ def details(modele, split, k_max=30, n_plis=5, graine=42):
 
     split est le dictionnaire donné par l'appli : X_train, y_train, X_test, y_test.
     Pour choisir k sans regarder le test, on fait une validation croisée à 5 plis
-    sur le TRAIN seulement (comme cross_val_score au TP2).
+    sur le TRAIN seulement (cross_val_score).
     """
 
     X_train = split["X_train"]

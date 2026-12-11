@@ -35,7 +35,7 @@ PARAMETRES = [
 ]
 
 MAX_VALEURS_DISCRETES = 4     # au-dela de 4 valeurs, l'attribut est considere continu (coupure par seuil)
-NIVEAUX_DESSINES = 3          # comme au TP2 : au-dela de 3 niveaux, l'arbre n'est plus lisible
+NIVEAUX_DESSINES = 3          # au-dela de 3 niveaux, l'arbre n'est plus lisible
 MAX_REGLES = 30               # nombre de regles affichees dans la page
 
 

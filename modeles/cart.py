@@ -16,7 +16,7 @@ PARAMETRES = [
     {"nom": "ccp_alpha", "label": "Élagage (ccp_alpha)", "type": "choix", "choix": ["0", "0.001", "0.01", "0.05"], "defaut": "0"},
 ]
 
-NIVEAUX_DESSINES = 3                  # comme au TP2 : au-dela de 3 niveaux, l'arbre n'est plus lisible
+NIVEAUX_DESSINES = 3                  # au-dela de 3 niveaux, l'arbre n'est plus lisible
 MAX_REGLES = 30                       # nombre de regles affichees dans la page
 
 

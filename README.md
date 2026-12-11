@@ -25,7 +25,7 @@ Mac / Linux : `./lancer.sh`. À la main : `pip install -r requirements.txt` puis
 Chaque page a un bouton **« Continuer »** en bas, qui se débloque quand l'étape est finie.
 
 1. **Données** : importer un fichier CSV, Excel (une seule feuille) ou ARFF, ou cliquer sur
-   « Utiliser le dataset d'exemple » (housing du TP1), puis choisir la **classe cible**.
+   « Utiliser le dataset d'exemple » (housing), puis choisir la **classe cible**.
 2. **Visualisations** (même page, dans l'ordre donné par la prof) : les 10 premières lignes, les types,
    les doublons et les valeurs manquantes par colonne, la distribution des valeurs numériques et catégorielles,
    les valeurs uniques, la matrice de corrélation et les boxplots.
@@ -55,7 +55,7 @@ Chaque page a un bouton **« Continuer »** en bas, qui se débloque quand l'ét
 | CART | `modeles/cart.py` | Arbre binaire avec l'indice de Gini (profondeur, min. lignes par feuille, élagage) | Dessin de l'arbre (3 premiers niveaux) + règles SI … ALORS … |
 
 Résultats sur le dataset d'exemple (housing, cible `furnishingstatus`, 3 classes, 30 % de test) :
-accuracy entre 0,45 et 0,50 selon le modèle et le prétraitement, comme au TP2.
+accuracy entre 0,45 et 0,50 selon le modèle et le prétraitement.
 
 ## Structure du projet
 
@@ -65,7 +65,7 @@ projet-data-mining/
 ├── app.py                  # serveur Flask + routes de l'API
 ├── utils/
 │   ├── chargement.py       # import CSV / Excel / ARFF + résumé pour la page Données
-│   ├── pretraitement.py    # étapes du prétraitement (TP1) + découpage train/test
+│   ├── pretraitement.py    # étapes du prétraitement + découpage train/test
 │   ├── suggestions.py      # suggestion (méthode, colonnes, explication) pour chaque étape
 │   ├── evaluation.py       # métriques, matrice de confusion, courbes ROC
 │   ├── prediction.py       # prédiction d'une nouvelle ligne
@@ -74,7 +74,7 @@ projet-data-mining/
 ├── modeles/                # knn.py, naive_bayes.py, c45.py, cart.py
 ├── tests/test_knn.py       # tests du KNN
 ├── web/                    # l'interface (index.html, css/app.css, js/app.js, assets/, vendor/chart.umd.min.js)
-├── data/                   # le dataset choisi (.csv, .xlsx, .arff) ; data/exemple/ = housing du TP pour tester
+├── data/                   # le dataset choisi (.csv, .xlsx, .arff) ; data/exemple/ = housing pour tester
 ├── rapport/                # le rapport final
 └── requirements.txt
 ```

@@ -1,4 +1,4 @@
-"""Prétraitement (techniques du TP1) et découpage train/test, dans l'ordre donné par la prof.
+"""Prétraitement et découpage train/test, dans l'ordre donné par la prof.
 
 L'ORDRE de la liste ETAPES est l'ordre imposé dans l'interface. Il y a deux phases :
 
@@ -34,19 +34,19 @@ from sklearn.preprocessing import MinMaxScaler, StandardScaler
 
 ETAPES = [
     # ---------------------------------------------------- 1. Traitement simple (sans fuite)
-    {"id": "types", "phase": "simple", "titre": "Corriger les types", "tp": "TP1 Q2", "responsable": "Yacine",
+    {"id": "types", "phase": "simple", "titre": "Corriger les types", "responsable": "Yacine",
      "fonction": "corriger_types", "colonnes": "categorielles", "compteur": "num_texte", "badge": "nombres en texte",
      "methodes": [["numerique", "Convertir en nombre (ex. \"7420\" → 7420)"]],
      "selection": {"numerique": {"cocher": "num_texte"}},
      "aide": "Les colonnes qui contiennent des nombres enregistrés comme du texte sont cochées."},
-    {"id": "colonnes", "phase": "simple", "titre": "Supprimer les attributs non significatifs", "tp": "TP1 Q1, Q3",
+    {"id": "colonnes", "phase": "simple", "titre": "Supprimer les attributs non significatifs",
      "responsable": "Yacine", "fonction": "supprimer_colonnes", "methodes": None, "colonnes": "toutes",
      "aide": "Attributs numériques ou catégoriels inutiles : index enregistré par erreur, identifiant, "
              "colonne redondante…"},
-    {"id": "doublons", "phase": "simple", "titre": "Supprimer les doublons", "tp": "TP1 Q4, Q7",
+    {"id": "doublons", "phase": "simple", "titre": "Supprimer les doublons",
      "responsable": "Yacine", "fonction": "supprimer_doublons", "methodes": None, "colonnes": None,
      "aide": "Supprime les lignes identiques et garde la première."},
-    {"id": "categories", "phase": "simple", "titre": "Standardiser les valeurs catégorielles", "tp": "TP1 Q5",
+    {"id": "categories", "phase": "simple", "titre": "Standardiser les valeurs catégorielles",
      "responsable": "Yacine", "fonction": "uniformiser_categories", "colonnes": "categorielles",
      "avec_cible": True, "compteur": "casse",
      "methodes": [["minuscules", "Tout en minuscules (FUrnished → furnished)"],
@@ -56,7 +56,7 @@ ETAPES = [
              "(majuscules, espaces). La classe cible est comprise."},
 
     # ---------------------------------------------------- 3. Après le découpage (appris sur le train)
-    {"id": "manquantes", "phase": "apres", "titre": "Valeurs manquantes", "tp": "TP1 Q6", "responsable": "Yacine",
+    {"id": "manquantes", "phase": "apres", "titre": "Valeurs manquantes", "responsable": "Yacine",
      "fonction": "traiter_manquantes", "colonnes": "toutes", "compteur": "manquantes",
      "methodes": [["auto", "Automatique : médiane (numériques) + mode (catégoriels)"],
                   ["supprimer", "Supprimer les lignes"], ["moyenne", "Remplacer par la moyenne"],
@@ -66,20 +66,20 @@ ETAPES = [
                    "moyenne": {"cocher": "manquantes", "types": "numeriques"},
                    "mediane": {"cocher": "manquantes", "types": "numeriques"},
                    "mode": {"cocher": "manquantes", "types": "categorielles"}},
-     "aide": "Moyenne, médiane et mode sont calculés sur le train puis appliqués au test (comme au TP2)."},
+     "aide": "Moyenne, médiane et mode sont calculés sur le train puis appliqués au test."},
     {"id": "doublons_apres", "phase": "apres", "titre": "Supprimer les doublons après le remplacement",
-     "tp": "TP1 Q7", "responsable": "Yacine", "fonction": "supprimer_doublons_apres", "methodes": None, "colonnes": None,
+     "responsable": "Yacine", "fonction": "supprimer_doublons_apres", "methodes": None, "colonnes": None,
      "aide": "Après le remplacement par la médiane et le mode, des lignes peuvent devenir identiques : "
              "on les cherche à nouveau dans le train (attributs + classe) et on les supprime."},
-    {"id": "outliers", "phase": "apres", "titre": "Valeurs aberrantes (IQR)", "tp": "TP1 Q8", "responsable": "Akram",
+    {"id": "outliers", "phase": "apres", "titre": "Valeurs aberrantes (IQR)", "responsable": "Akram",
      "fonction": "traiter_outliers", "colonnes": "numeriques",
      "methodes": [["clip", "Ramener aux bornes"], ["supprimer", "Supprimer les lignes (train)"]],
      "aide": "Bornes Q1 − 1,5 × IQR et Q3 + 1,5 × IQR, calculées sur le train. Une colonne avec IQR = 0 est ignorée."},
-    {"id": "normalisation", "phase": "apres", "titre": "Normalisation", "tp": "TP1 Q9", "responsable": "Akram",
+    {"id": "normalisation", "phase": "apres", "titre": "Normalisation", "responsable": "Akram",
      "fonction": "normaliser", "colonnes": "numeriques",
      "methodes": [["minmax", "Min-Max (entre 0 et 1)"], ["zscore", "Z-score (moyenne 0, écart-type 1)"]],
      "aide": "Min, max, moyenne et écart-type du train. Indispensable pour KNN, inutile pour les arbres."},
-    {"id": "encodage", "phase": "apres", "titre": "Encodage", "tp": "Attributs catégoriels", "responsable": "Akram",
+    {"id": "encodage", "phase": "apres", "titre": "Encodage", "responsable": "Akram",
      "fonction": "encoder", "colonnes": "categorielles",
      "methodes": [["label", "Label Encoding"], ["onehot", "One-Hot Encoding"]],
      "aide": "Les catégories sont apprises sur le train. Une catégorie inconnue dans le test reçoit un code à part."},
@@ -108,7 +108,7 @@ def _numeriques(df, colonnes):
 # ---------------------------------------------------------------- 1. Traitement simple (sans fuite)
 
 def corriger_types(df, methode=None, colonnes=(), **options):
-    """TP1 Q1 : "area" est du texte à cause des guillemets ("7420") -> on enlève les guillemets
+    """Ex. "area" est du texte à cause des guillemets ("7420") -> on enlève les guillemets
     puis on convertit en nombre."""
     _verifier(colonnes)
     vides = 0
@@ -124,14 +124,14 @@ def corriger_types(df, methode=None, colonnes=(), **options):
 
 
 def supprimer_colonnes(df, methode=None, colonnes=(), **options):
-    """TP1 Q1 et Q3 : "Unnamed: 0" est l'ancien index, "price_annuel" est redondant avec "price" -> on les supprime."""
+    """Ex. "Unnamed: 0" est l'ancien index, "price_annuel" est redondant avec "price" -> on les supprime."""
     _verifier(colonnes)
     df = df.drop(columns=list(colonnes))
     return df, f"{_pluriel(len(colonnes), 'colonne')} supprimée{'s' if len(colonnes) > 1 else ''} ({', '.join(colonnes)})"
 
 
 def supprimer_doublons(df, methode=None, colonnes=(), **options):
-    """TP1 Q4 et Q7 : on supprime les lignes identiques (on garde la première)."""
+    """On supprime les lignes identiques (on garde la première)."""
     n = int(df.duplicated().sum())
     df = df.drop_duplicates()
     if n == 0:
@@ -140,7 +140,7 @@ def supprimer_doublons(df, methode=None, colonnes=(), **options):
 
 
 def uniformiser_categories(df, methode=None, colonnes=(), **options):
-    """TP1 Q5 : "FUrnished" et "furnished" sont la même valeur -> on écrit tout de la même façon.
+    """Ex. "FUrnished" et "furnished" sont la même valeur -> on écrit tout de la même façon.
     "minuscules" : tout en minuscules ; "capitale" : majuscule au début, le reste en minuscules.
     Peut aussi s'appliquer à la classe cible."""
     _verifier(colonnes)
@@ -184,7 +184,7 @@ def decouper(df, cible, taille_test, graine):
 # ---------------------------------------------------------------- 3. Après le découpage (appris sur le train)
 
 def traiter_manquantes(X_train, X_test, methode=None, colonnes=(), **options):
-    """TP1 Q6 / TP2 : les valeurs de remplacement sont calculées sur le TRAIN, puis réutilisées pour le test.
+    """Les valeurs de remplacement sont calculées sur le TRAIN, puis réutilisées pour le test.
     methode : "auto" (médiane si numérique, mode si catégoriel), "moyenne", "mediane", "mode" ou "supprimer".
     Renvoie (X_train, X_test, appliquer, message)."""
     _verifier(colonnes)
@@ -223,7 +223,7 @@ def traiter_manquantes(X_train, X_test, methode=None, colonnes=(), **options):
 
 
 def supprimer_doublons_apres(X_train, X_test, methode=None, colonnes=(), y_train=None, **options):
-    """TP1 Q7 : on vérifie les doublons après le traitement des valeurs manquantes.
+    """On vérifie les doublons après le traitement des valeurs manquantes.
     Une ligne est un doublon si ses attributs ET sa classe sont identiques à une ligne déjà vue dans le train.
     Renvoie (X_train, X_test, appliquer, message) ; appliquer = None (rien à refaire pour une nouvelle ligne)."""
     lignes = X_train if y_train is None else X_train.assign(__classe__=y_train.values)
@@ -235,7 +235,7 @@ def supprimer_doublons_apres(X_train, X_test, methode=None, colonnes=(), y_train
 
 
 def traiter_outliers(X_train, X_test, methode=None, colonnes=(), **options):
-    """TP1 Q8 : règle de l'IQR. Les bornes Q1 - 1,5 x IQR et Q3 + 1,5 x IQR sont calculées sur le TRAIN.
+    """Règle de l'IQR. Les bornes Q1 - 1,5 x IQR et Q3 + 1,5 x IQR sont calculées sur le TRAIN.
     "clip" : on ramène les valeurs aux bornes (train et test) ; "supprimer" : on retire les lignes du train.
     Renvoie (X_train, X_test, appliquer, message)."""
     _verifier(colonnes)
@@ -276,7 +276,7 @@ def traiter_outliers(X_train, X_test, methode=None, colonnes=(), **options):
 
 
 def normaliser(X_train, X_test, methode=None, colonnes=(), **options):
-    """TP1 Q9 / TP2 : le scaler apprend sur le TRAIN (min/max ou moyenne/écart-type) puis on l'applique au test.
+    """Le scaler apprend sur le TRAIN (min/max ou moyenne/écart-type) puis on l'applique au test.
     "minmax" : entre 0 et 1 ; "zscore" : moyenne 0 et écart-type 1. Renvoie (X_train, X_test, appliquer, message)."""
     _verifier(colonnes)
     colonnes = list(colonnes)
@@ -302,7 +302,7 @@ def normaliser(X_train, X_test, methode=None, colonnes=(), **options):
 
 
 def encoder(X_train, X_test, methode=None, colonnes=(), **options):
-    """TP2 : les catégories sont apprises sur le TRAIN.
+    """Les catégories sont apprises sur le TRAIN.
     "label" : chaque catégorie devient un nombre (0, 1, 2…), une catégorie inconnue du train devient -1 ;
     "onehot" : une colonne 0/1 par catégorie. Renvoie (X_train, X_test, appliquer, message)."""
     _verifier(colonnes)

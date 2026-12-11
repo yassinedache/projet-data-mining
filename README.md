@@ -79,8 +79,7 @@ projet-data-mining/
 ├── tests/test_knn.py       # tests du KNN
 ├── web/                    # l'interface (index.html, css/app.css, js/app.js, assets/, vendor/chart.umd.min.js)
 ├── data/                   # le dataset choisi (.csv, .xlsx, .arff) ; data/exemple/ = housing pour tester
-│   └── exemple/            # housing_data2.csv, housing_prix.csv (cible price) et diabete.csv (cible progression)
-│                           #   pour tester la discrétisation d'une cible numérique
+│   └── exemple/            # housing_data2.csv (dataset d'exemple) et maisons_a_predire.csv (fichier d'exemple de la Prédiction)
 ├── rapport/                # le rapport final
 └── requirements.txt
 ```

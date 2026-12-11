@@ -28,6 +28,7 @@ SEUIL_DOMINANTE = 0.85             # la même valeur sur 85 % des lignes ou plus
 SEUIL_DOMINANTE_INFO = 0.80        # à partir de 80 %, on explique pourquoi on garde quand même la colonne
 SEUIL_LIEN = 0.05                  # p-value > 0,05 : aucun lien prouvé entre la colonne et la classe cible
 MIN_LIGNES_TEST = 50               # en dessous, un test statistique ne prouve rien : on ne s'en sert pas
+SEUIL_CLOCHE = 0.5                 # |skewness| < 0,5 : distribution presque symétrique (en cloche)
 MIN_VALEURS_CONTINUES = 6          # 5 valeurs ou moins (ex. étages 1 à 4) : pas de valeur aberrante, ce sont des catégories
 
 
@@ -360,14 +361,39 @@ def _normalisation(df, cible, deja):
         raisons.append(f"Les échelles sont très différentes : {grande} varie sur {_n(etendues[grande])}, "
                        f"{petite} sur {_n(etendues[petite])}. Sans normalisation, KNN ne regarderait presque que "
                        f"{grande} dans le calcul des distances.")
-    methode = "minmax"
-    raisons.append("Min-Max met toutes les colonnes entre 0 et 1 : pas de valeurs négatives, et 0 = le minimum, "
-                   "1 = le maximum du train, facile à lire. Le Z-score, lui, donne des valeurs négatives "
-                   "(tout ce qui est sous la moyenne).")
-    extremes = [c for c in cols if df[c].nunique() >= MIN_VALEURS_CONTINUES and _a_des_extremes(df[c].astype(float))]
+    # Le meilleur choix dépend des données :
+    #  - valeurs extrêmes restantes -> Z-score (avec Min-Max, un seul extrême écrase toutes les autres valeurs près de 0) ;
+    #  - distributions en cloche (symétriques) -> Z-score (il mesure l'écart à la moyenne en écarts-types) ;
+    #  - sinon (asymétriques, discrètes, bornées) -> Min-Max (entre 0 et 1, garde la forme, pas de valeurs négatives).
+    continues = [c for c in cols if df[c].nunique() >= MIN_VALEURS_CONTINUES]
+    extremes = [c for c in continues if _a_des_extremes(df[c].astype(float))]
+    asym = {c: float(df[c].astype(float).skew()) for c in continues}
+    cloche = [c for c in continues if abs(asym[c]) < SEUIL_CLOCHE]
+    pas_cloche = [c for c in continues if c not in cloche]
+    detail = lambda liste: ", ".join(f"{c} ({asym[c]:.1f})" for c in liste[:5]) + (" …" if len(liste) > 5 else "")
     if extremes:
-        raisons.append(f"Attention : il reste des valeurs extrêmes ({', '.join(extremes[:4])}). Elles poussent les "
-                       "autres valeurs vers 0 : faites d'abord l'étape des valeurs aberrantes (« Ramener aux bornes »).")
+        methode = "zscore"
+        raisons.append(f"Z-score conseillé : il reste des valeurs extrêmes ({', '.join(extremes[:4])}). Avec Min-Max, "
+                       "la plus grande valeur devient 1 et toutes les autres sont écrasées près de 0 ; le Z-score "
+                       "(moyenne 0, écart-type 1) les supporte mieux.")
+    elif continues and len(cloche) > len(continues) / 2:
+        methode = "zscore"
+        raisons.append(f"Z-score conseillé : la plupart des colonnes ont une distribution en cloche, presque "
+                       f"symétrique (skewness proche de 0 : {detail(cloche)}). Le Z-score est fait pour ça : chaque "
+                       "valeur devient « combien d'écarts-types au-dessus ou au-dessous de la moyenne ».")
+    else:
+        methode = "minmax"
+        raisons.append("Min-Max conseillé : pas de valeurs extrêmes"
+                       + (f", et la plupart des distributions ne sont pas en cloche ({detail(pas_cloche)})" if pas_cloche else "")
+                       + ". Min-Max met tout entre 0 et 1 en gardant la forme des données : 0 = le minimum, "
+                         "1 = le maximum du train, pas de valeurs négatives.")
+    if methode == "zscore":
+        raisons.append("Le Z-score donne des valeurs négatives : c'est normal, une valeur négative est simplement "
+                       "sous la moyenne. Le signe ne fausse rien, et les arbres affichent leurs seuils en "
+                       "valeurs réelles. Choisissez Min-Max si vous voulez éviter les négatifs.")
+    else:
+        raisons.append("Le Z-score conviendrait mieux à des distributions en cloche ou s'il restait des valeurs "
+                       "extrêmes ; ici il donnerait des valeurs négatives sans rien apporter.")
     exclues = [c for c in _numeriques(df, cible) if c not in deja and c not in cols]
     if exclues:
         raisons.append(f"{', '.join(exclues)} : seulement 2 valeurs (0/1), pas besoin de les normaliser.")

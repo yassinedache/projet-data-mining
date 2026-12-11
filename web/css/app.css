@@ -186,6 +186,14 @@ td.rempli small { margin-left: 6px; font-style: normal; font-size: 10.5px; font-
 .hint.deja { margin-top: 8px; color: var(--green); font-size: 13px; }
 .classes .todo { flex-basis: 100%; margin-top: 6px; }
 .etape-foot { display: flex; align-items: center; gap: 10px; margin-top: auto; padding-top: 4px; }
+/* étape sans rien à faire : le formulaire est replié derrière « Choisir quand même une méthode » */
+.manuel { border: 1px dashed var(--line, #d9dee8); border-radius: 12px; padding: 10px 14px; }
+.manuel summary { cursor: pointer; color: var(--muted, #6b7280); font-size: 13.5px; font-weight: 600; list-style: none; }
+.manuel summary::-webkit-details-marker { display: none; }
+.manuel summary::before { content: "▸"; display: inline-block; margin-right: 8px; transition: transform .2s; }
+.manuel[open] summary::before { transform: rotate(90deg); }
+.manuel summary:hover { color: var(--blue); }
+.manuel-corps { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
 .historique { margin: 0; padding-left: 20px; color: var(--text); font-size: 14.5px; }
 .historique li { padding: 4px 0; }
 .historique .vide-h { list-style: none; margin-left: -20px; color: var(--muted); }

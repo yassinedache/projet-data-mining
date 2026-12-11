@@ -463,8 +463,13 @@
     const finie = e.colonnes && !cols.length && deja.length;
     const aucune = e.seulement && !cols.length && !deja.length;     // rien à corriger dans ce dataset
     const exemples = (d.exemples || {})[e.id] || {};                 // exemples pris dans le dataset importé
+    // la suggestion calculée sur CE dataset : sa méthode est choisie d'avance et marquée « conseillé »
+    const s = d.suggestion && d.suggestion.etape === e.id ? d.suggestion : null;
+    const conseil = s && !s.passer ? s.methode : null;
+    const rien = s && s.passer && !aucune && !finie;                  // rien à faire : le formulaire est replié
     const methodes = e.methodes && !aucune
-      ? `<label class="field"><span>Méthode</span><select data-role="methode">${e.methodes.map(([v, t]) => `<option value="${v}">${esc(t)}${exemples[v] ? ` (${esc(exemples[v])})` : ""}</option>`).join("")}</select></label>` : "";
+      ? `<label class="field"><span>Méthode</span><select data-role="methode">${e.methodes.map(([v, t]) =>
+        `<option value="${v}" ${v === conseil ? "selected" : ""}>${esc(t)}${exemples[v] ? ` (${esc(exemples[v])})` : ""}${v === conseil ? " · conseillé" : ""}</option>`).join("")}</select></label>` : "";
     const marque = (a) => (!e.compteur || !a[e.compteur] ? "" : ` <small>(${e.badge ? esc(e.badge) : nb(a[e.compteur])})</small>`);
     const picks = e.colonnes
       ? `<div><div class="picks-head"><span>Colonnes (${cols.length})</span><button type="button" class="linkbtn" data-role="tout">Tout cocher</button></div>` +
@@ -474,12 +479,18 @@
     const derniereSimple = i === nbSimple() - 1, derniere = i === S.etapes.length - 1;
     const suivant = derniereSimple ? "Terminer le traitement simple →" : derniere ? "Terminer le prétraitement →"
       : faits.length ? "Étape suivante →" : "Passer cette étape →";
-    const sug = d.suggestion && d.suggestion.etape === e.id ? suggestionHTML(d.suggestion) : "";
+    const sug = s ? suggestionHTML(s) : "";
+    const appliquer = `<button type="button" class="btn ${rien ? "" : "primary "}small" data-role="appliquer" ${finie || aucune ? "disabled" : ""}>${rien ? "Appliquer quand même" : "Appliquer"}</button>`;
+    const passer = `<button type="button" class="btn ${rien || aucune || finie ? "primary " : ""}small" data-role="suivant">${suivant}</button>`;
+    // Rien à faire sur ce dataset : on montre seulement « Passer » ; le formulaire reste accessible, replié.
+    const corps = rien
+      ? `<details class="manuel"><summary>${e.methodes ? "Choisir quand même une méthode" : "Faire l'étape quand même"}</summary><div class="manuel-corps">${methodes}${picks}
+           <div class="etape-foot">${appliquer}</div></div></details>
+         <div class="etape-foot">${passer}</div>`
+      : `${aucune ? picks : methodes + picks}<div class="etape-foot">${aucune ? "" : appliquer}${passer}</div>`;
     return `<div class="card etape active" data-etape="${e.id}">${tete}
       <p class="etape-aide">${esc(e.aide || "")}</p>${sug}
-      <div class="etape-body">${methodes}${picks}
-        <div class="etape-foot"><button type="button" class="btn primary small" data-role="appliquer" ${finie || aucune ? "disabled" : ""}>Appliquer</button>
-          <button type="button" class="btn small" data-role="suivant">${suivant}</button></div>
+      <div class="etape-body">${corps}
         <div data-role="message"></div>
       </div></div>`;
   }

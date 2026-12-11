@@ -290,7 +290,7 @@ def _manquantes(df, cible, deja):
                                "la médiane est meilleure que la moyenne, qui est tirée par les valeurs extrêmes.")
             else:
                 raisons.append(f"{c} : {n} vide{'s' if n > 1 else ''}, distribution plutôt symétrique "
-                               f"(skewness {asym:.1f}) : médiane et moyenne sont proches, les deux conviennent.")
+                               f"(skewness {asym:.1f}) : on prend la médiane, ici proche de la moyenne.")
         else:
             mode = X[c].mode()
             raisons.append(f"{c} : {n} vide{'s' if n > 1 else ''}, attribut catégoriel : on prend le mode, la valeur "

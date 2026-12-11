@@ -59,15 +59,13 @@ ETAPES = [
     # ---------------------------------------------------- 3. Après le découpage (appris sur le train)
     {"id": "manquantes", "phase": "apres", "titre": "Valeurs manquantes", "responsable": "Yacine",
      "fonction": "traiter_manquantes", "colonnes": "toutes", "compteur": "manquantes",
-     "methodes": [["auto", "Automatique : médiane (numériques) + mode (catégoriels)"],
-                  ["supprimer", "Supprimer les lignes"], ["moyenne", "Remplacer par la moyenne"],
-                  ["mediane", "Remplacer par la médiane"], ["mode", "Remplacer par le mode"]],
+     # deux choix seulement : remplacer (conseillé) ou supprimer. « auto » prend la médiane pour un nombre
+     # (elle résiste aux valeurs extrêmes, la moyenne non) et le mode pour une catégorie.
+     "methodes": [["auto", "Remplacer : médiane pour les nombres, mode pour les catégories"],
+                  ["supprimer", "Supprimer les lignes qui ont un vide"]],
      "selection": {"auto": {"cocher": "manquantes"},
-                   "supprimer": {"cocher": "manquantes"},
-                   "moyenne": {"cocher": "manquantes", "types": "numeriques"},
-                   "mediane": {"cocher": "manquantes", "types": "numeriques"},
-                   "mode": {"cocher": "manquantes", "types": "categorielles"}},
-     "aide": "Moyenne, médiane et mode sont calculés sur le train puis appliqués au test."},
+                   "supprimer": {"cocher": "manquantes"}},
+     "aide": "La médiane et le mode sont calculés sur le train, puis appliqués au test."},
     {"id": "doublons_apres", "phase": "apres", "titre": "Supprimer les doublons après le remplacement",
      "responsable": "Yacine", "fonction": "supprimer_doublons_apres", "methodes": None, "colonnes": None,
      "aide": "Après le remplacement par la médiane et le mode, des lignes peuvent devenir identiques : "

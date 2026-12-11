@@ -895,6 +895,7 @@
     drop.addEventListener("drop", (e) => envoyerFichier(e.dataTransfer.files[0]));
     $("#fileChange").addEventListener("click", () => $("#file").click());
     $("#cibleSelect").addEventListener("change", changerCible);
+    $("#allerCible").addEventListener("click", () => $("#cibleCard").scrollIntoView({ behavior: "smooth", block: "start" }));
     $("#discretisationCible").addEventListener("change", (e) => { if (e.target.matches("#discMethode, #discNb")) apercuDiscretisation(); });
     $("#discretisationCible").addEventListener("click", (e) => {
       if (e.target.closest("#discBtn")) discretiserCible();

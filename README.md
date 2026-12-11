@@ -25,7 +25,8 @@ Mac / Linux : `./lancer.sh`. À la main : `pip install -r requirements.txt` puis
 Chaque page a un bouton **« Continuer »** en bas, qui se débloque quand l'étape est finie.
 
 1. **Données** : importer un fichier CSV, Excel (une seule feuille) ou ARFF, ou cliquer sur
-   « Utiliser le dataset d'exemple » (housing), puis choisir la **classe cible**.
+   « Utiliser le dataset d'exemple » (housing), regarder les visualisations (lignes, valeurs aberrantes,
+   matrice de corrélation…), puis choisir la **classe cible** en bas de la page.
    Si la cible est numérique avec beaucoup de valeurs (ex. `price`), l'appli propose de la **discrétiser** :
    regrouper les valeurs en 2 à 5 classes (« 1. bas », « 2. moyen », « 3. élevé »), de **même effectif**
    (quantiles, conseillé) ou de **même largeur**, avec un aperçu des classes avant d'appliquer.

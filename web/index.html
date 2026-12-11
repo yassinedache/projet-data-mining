@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ModSim | Prétraitement et classification</title>
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/app.css?v=27">
+<link rel="stylesheet" href="css/app.css?v=28">
 </head>
 <body>
 <header class="top">
@@ -80,6 +80,7 @@
         <div class="file-info" id="fileInfo" hidden>
           <span class="file-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
           <div class="file-details"><div class="file-name" id="fileName"></div><div class="file-meta" id="fileMeta"></div></div>
+          <button type="button" class="btn small" id="allerCible">Choisir la classe cible ↓</button>
           <button type="button" class="btn small" id="fileChange">Changer de fichier</button>
         </div>
         <div class="row mt"><button type="button" class="btn" id="demoBtn">Utiliser le dataset d'exemple (housing)</button><span class="hint" style="margin:0">ou importez votre propre fichier</span></div>
@@ -90,16 +91,7 @@
       <div id="donneesContenu" hidden>
         <div class="kpis" id="kpisDonnees"></div>
 
-        <div class="card">
-          <div class="step-head"><span class="step-num">2</span><h2>Classe cible</h2></div>
-          <div class="cible-row">
-            <label class="field"><span>Colonne à prédire</span><select id="cibleSelect"></select></label>
-            <div class="classes" id="classesCible"></div>
-          </div>
-          <div id="discretisationCible"></div>
-        </div>
-
-        <h2 class="section-title">Visualisations</h2>
+        <h2 class="section-title">Visualisations <small>regardez les données, puis choisissez la classe cible en bas de la page</small></h2>
 
         <div class="card">
           <div class="step-head"><span class="step-num">1</span><h2>Les 10 premières lignes</h2></div>
@@ -142,6 +134,18 @@
           <div class="boxplots" id="boxplots"></div>
           <details class="stats-details"><summary>Voir les statistiques (min, Q1, médiane, Q3, max, moyenne, écart-type)</summary>
             <div class="table-wrap"><table class="data" id="statsTable"></table></div></details>
+        </div>
+
+        <h2 class="section-title">Classe cible</h2>
+        <div class="card" id="cibleCard">
+          <div class="step-head"><span class="step-num">2</span><h2>Choisir la classe cible</h2></div>
+          <p class="hint">Après avoir regardé les lignes, les valeurs aberrantes et la matrice de corrélation, choisissez la colonne à prédire.
+            Par défaut, c'est la dernière colonne du fichier.</p>
+          <div class="cible-row">
+            <label class="field"><span>Colonne à prédire</span><select id="cibleSelect"></select></label>
+            <div class="classes" id="classesCible"></div>
+          </div>
+          <div id="discretisationCible"></div>
         </div>
       </div>
     </div>
@@ -287,6 +291,6 @@
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="vendor/chart.umd.min.js"></script>
-<script src="js/app.js?v=27"></script>
+<script src="js/app.js?v=28"></script>
 </body>
 </html>

@@ -17,7 +17,7 @@ suggerer() renvoie :
 import numpy as np
 import pandas as pd
 
-from utils.chargement import est_numerique, nombres_en_texte, valeurs_en_double
+from utils.chargement import est_numerique, nombres_en_texte, texte_en_nombre, valeurs_en_double
 from utils.dessin_arbre import nombre as _n
 
 SEUIL_MANQUANTES_COLONNE = 0.5     # plus de 50 % de vide : la colonne n'apporte presque rien
@@ -27,6 +27,7 @@ MAX_ONEHOT = 10                    # au-delà de 10 catégories, le One-Hot cré
 SEUIL_DOMINANTE = 0.85             # la même valeur sur 85 % des lignes ou plus : la colonne est presque constante
 SEUIL_DOMINANTE_INFO = 0.80        # à partir de 80 %, on explique pourquoi on garde quand même la colonne
 SEUIL_LIEN = 0.05                  # p-value > 0,05 : aucun lien prouvé entre la colonne et la classe cible
+SEUIL_DOUBLONS_CREES = 0.02        # supprimer des colonnes ne doit pas rendre plus de 2 % des lignes identiques
 MIN_LIGNES_TEST = 50               # en dessous, un test statistique ne prouve rien : on ne s'en sert pas
 SEUIL_CLOCHE = 0.5                 # |skewness| < 0,5 : distribution presque symétrique (en cloche)
 MIN_VALEURS_CONTINUES = 6          # 5 valeurs ou moins (ex. étages 1 à 4) : pas de valeur aberrante, ce sont des catégories
@@ -67,9 +68,19 @@ def _types(df, cible, deja):
         return _rien("Aucune colonne de nombres enregistrés comme du texte : vous pouvez passer cette étape.")
     raisons = []
     for c in cols:
-        exemple = df[c].dropna().astype(str).iloc[0]
-        raisons.append(f"{c} : les valeurs sont des nombres écrits comme du texte (ex. {exemple}). "
-                       "Tant qu'elles sont du texte, on ne peut ni calculer une moyenne ni les donner à un modèle.")
+        valeurs = df[c].dropna().astype(str)
+        parlants = valeurs[~valeurs.str.strip().str.fullmatch(r"-?\d+(\.\d+)?")]   # "7420", 3+, 2,5
+        exemple = (parlants if len(parlants) else valeurs).iloc[0]
+        texte = (f"{c} : les valeurs sont des nombres écrits comme du texte (ex. {exemple}). "
+                 "Tant qu'elles sont du texte, on ne peut ni calculer une moyenne ni les donner à un modèle.")
+        plus = sorted(set(valeurs[valeurs.str.strip().str.endswith("+")].str.strip()))
+        if plus:      # ex. Dependents : 0, 1, 2, 3+ ; « 3+ » veut dire « 3 ou plus »
+            texte += (f" {', '.join(plus)} veut dire « {plus[0][:-1]} ou plus » : "
+                      f"{plus[0]} devient {plus[0][:-1]}, la valeur la plus proche.")
+        illisibles = int(texte_en_nombre(valeurs).isna().sum())
+        if illisibles:
+            texte += f" {illisibles} valeur{'s' if illisibles > 1 else ''} qui ne sont pas des nombres deviendront vides."
+        raisons.append(texte)
     return {"titre": f"Convertir {len(cols)} colonne{'s' if len(cols) > 1 else ''} en nombres",
             "methode": "numerique", "colonnes": cols, "raisons": raisons, "passer": False}
 
@@ -192,8 +203,29 @@ def _colonnes(df, cible, deja, cible_brute=None):
                                f"est liée à {cible} (test {lien[1]} : {_p(lien[0])}, sous le seuil de 0.05). "
                                "Les lignes rares disent quelque chose sur la classe.")
         if len(restantes) - len(inutiles) >= 2:       # on garde toujours au moins 2 attributs
+            # Garde-fou : sans assez de colonnes, des lignes différentes deviennent identiques ; l'étape des
+            # doublons les supprimerait et le train fondrait. On remet les colonnes les plus variées (revenus,
+            # montants…) jusqu'à ce que la suppression ne crée presque plus de doublons.
+            avant = int(df.drop(columns=cols).duplicated().sum())   # sans les identifiants déjà retirés
+            # limite fixe (pas « avant + marge ») : sinon, après une 1re suppression, la marge se cumulerait
+            # et la suggestion proposerait de nouvelles colonnes à chaque passage
+            limite = max(5, int(SEUIL_DOUBLONS_CREES * n), avant)
+            candidates = [c for c, _ in inutiles]
+            doublons = lambda sans: int(df.drop(columns=cols + sans).duplicated().sum())
+            remises = []
+            for c in sorted(candidates, key=lambda c: -df[c].nunique()):
+                if doublons([x for x in candidates if x not in remises]) <= limite:
+                    break
+                remises.append(c)
+            if remises:
+                crees = doublons(candidates) - avant
+                gardees.append(f"{', '.join(remises)} {'sont gardées' if len(remises) > 1 else 'est gardée'} même sans "
+                               f"lien prouvé avec {cible} : en supprimant toutes ces colonnes, {crees} lignes "
+                               f"({_pct(crees, n)}) deviendraient identiques à une autre et seraient supprimées comme "
+                               "doublons. Le modèle perdrait une grande partie des données.")
             for c, raison in inutiles:
-                cols.append(c); raisons.append(raison)
+                if c not in remises:
+                    cols.append(c); raisons.append(raison)
     if not cols:
         return _rien("Aucun attribut inutile repéré : vous pouvez passer cette étape.",
                      "Pas d'index, d'identifiant, de colonne constante, de colonne en double ni de colonne sans "

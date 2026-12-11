@@ -27,10 +27,14 @@ Le message s'affiche dans l'historique, par exemple : "3 doublons supprimés".
 ("manquantes", "casse" = catégories écrites de deux façons, "num_texte" = nombres stockés en texte).
 """
 
+import re
+
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import MinMaxScaler, StandardScaler
+
+from utils.chargement import texte_en_nombre
 
 ETAPES = [
     # ---------------------------------------------------- 1. Traitement simple (sans fuite)
@@ -97,17 +101,21 @@ def exemples_methodes(df, cible=None):
 
     for c in texte:          # un nombre écrit comme du texte
         brut = df[c].dropna().astype(str).str.strip()
-        nombres = pd.to_numeric(brut.str.strip("\"'").str.strip(), errors="coerce")
+        nombres = texte_en_nombre(brut)
         if len(brut) and nombres.notna().mean() >= 0.9:
-            v, n = brut[nombres.notna()].iloc[0], float(nombres[nombres.notna()].iloc[0])
-            v = v if v.startswith(('"', "'")) else f'"{v}"'
+            # l'exemple le plus parlant : une valeur qui a besoin d'être nettoyée ("7420", 3+, 2,5) plutôt que 0
+            lisibles = brut[nombres.notna()]
+            parlants = lisibles[~lisibles.str.fullmatch(r"-?\d+(\.\d+)?")]
+            v = (parlants if len(parlants) else lisibles).iloc[0]
+            n = float(nombres[v == brut].iloc[0]) if (v == brut).any() else float(nombres.dropna().iloc[0])
+            v = v if v.startswith(('"', "'")) or not re.fullmatch(r"-?\d+(\.\d+)?", v) else f'"{v}"'
             exemples["types"]["numerique"] = f"ex. {c} : {v} → {int(n) if n.is_integer() else n}"
             break
 
     doublees, autres = [], []      # valeurs catégorielles : d'abord celles écrites de deux façons (le vrai problème)
     for c in texte:
         s = df[c].dropna().astype(str)
-        if s.empty or pd.to_numeric(s.str.strip("\"' "), errors="coerce").notna().mean() >= 0.9:
+        if s.empty or texte_en_nombre(s).notna().mean() >= 0.9:
             continue
         for formes in s.groupby(s.str.strip().str.lower()).agg(lambda x: list(dict.fromkeys(x))):
             (doublees if len(formes) > 1 else autres).extend(formes)
@@ -148,9 +156,8 @@ def corriger_types(df, methode=None, colonnes=(), **options):
     _verifier(colonnes)
     vides = 0
     for c in colonnes:
-        texte = df[c].astype(str).str.replace('"', '').str.replace("'", "").str.strip()
         avant = df[c].isna().sum()
-        df[c] = pd.to_numeric(texte.where(df[c].notna()), errors="coerce")   # ce qui n'est pas un nombre devient NaN
+        df[c] = texte_en_nombre(df[c])     # "7420" → 7420, 3+ → 3 ; ce qui n'est pas un nombre devient NaN
         vides += df[c].isna().sum() - avant
     message = f"{_pluriel(len(colonnes), 'colonne')} convertie{'s' if len(colonnes) > 1 else ''} en nombre ({', '.join(colonnes)})"
     if vides:
@@ -205,7 +212,7 @@ def en_nombres(serie):
     """La colonne en nombres (enlève les guillemets comme "7420"). Les valeurs illisibles deviennent NaN."""
     if pd.api.types.is_numeric_dtype(serie):
         return serie.astype(float)
-    return pd.to_numeric(serie.astype(str).str.strip().str.strip("\"'"), errors="coerce")
+    return texte_en_nombre(serie)
 
 
 def lisible(x):

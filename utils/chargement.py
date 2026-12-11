@@ -86,12 +86,22 @@ def valeurs_en_double(serie):
     return int(s.nunique() - s.str.strip().str.lower().nunique())
 
 
+def texte_en_nombre(serie):
+    """Une colonne de texte lue comme des nombres (les valeurs illisibles deviennent NaN). Utilisée partout dans l'appli :
+    enlève les guillemets ("7420" → 7420), les espaces (12 500 → 12500), le + final (3+ → 3, « 3 ou plus »)
+    et lit la virgule décimale (2,5 → 2.5)."""
+    s = serie.astype(str).str.strip().str.strip("\"'").str.strip()
+    s = s.str.replace(r"[\s\u00a0\u202f]", "", regex=True).str.replace(r"\+$", "", regex=True)
+    s = s.where(~s.str.fullmatch(r"-?\d+,\d+"), s.str.replace(",", ".", regex=False))
+    return pd.to_numeric(s.where(serie.notna()), errors="coerce")
+
+
 def nombres_en_texte(serie):
-    """Nombre de valeurs d'une colonne texte qui sont en fait des nombres (ex. "7420" avec des guillemets)."""
-    s = serie.dropna().astype(str).str.strip().str.strip("\"'").str.strip()
+    """Nombre de valeurs d'une colonne texte qui sont en fait des nombres (ex. "7420" avec des guillemets, ou 3+)."""
+    s = serie.dropna()
     if s.empty:
         return 0
-    convertis = pd.to_numeric(s, errors="coerce")
+    convertis = texte_en_nombre(s)
     return int(convertis.notna().sum()) if convertis.notna().mean() >= 0.9 else 0
 
 

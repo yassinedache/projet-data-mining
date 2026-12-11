@@ -512,7 +512,8 @@ def fichier_exemple_compatible(champs):
     """Un fichier de data/exemple/ qui contient toutes les colonnes à prédire (None s'il n'y en a pas) :
     le bouton « fichier d'exemple » de la page Prédiction ne propose jamais un fichier d'un autre dataset."""
     attendues = {c["nom"] for c in champs}
-    fichiers = sorted(EXEMPLES.glob("*.csv"), key=lambda p: (not p.stem.startswith(("maisons", "a_predire")), p.name))
+    # d'abord les fichiers « …a_predire » sans la cible (de vraies lignes jamais vues à l'entraînement)
+    fichiers = sorted(EXEMPLES.glob("*.csv"), key=lambda p: ("a_predire" not in p.stem, "avec_cible" in p.stem, p.name))
     for chemin in fichiers:
         try:
             colonnes = set(pd.read_csv(chemin, nrows=0, sep=None, engine="python").columns)

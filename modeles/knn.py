@@ -1,7 +1,7 @@
 
 """K plus proches voisins.
 
-Responsable : Salim.
+Responsable : MERAD Salim.
 """
 
 import pandas as pd
@@ -11,7 +11,7 @@ from sklearn.neighbors import KNeighborsClassifier
 
 NOM = "KNN"
 DESCRIPTION = "Classe une ligne selon la classe majoritaire de ses k plus proches voisins."
-RESPONSABLE = "Salim"
+RESPONSABLE = "MERAD Salim"
 
 PARAMETRES = [
     {

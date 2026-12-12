@@ -29,7 +29,7 @@ from sklearn.preprocessing import StandardScaler
 
 NOM = "Réseau de neurones"
 DESCRIPTION = "Perceptron multicouche entraîné par rétropropagation du gradient (descente de gradient)."
-RESPONSABLE = "Lina"
+RESPONSABLE = "BOUKHEMKHEM Lina"
 PARAMETRES = [
     {"nom": "version", "label": "Version", "type": "choix", "choix": ["à la main (numpy)", "sklearn (MLPClassifier)"],
      "defaut": "à la main (numpy)"},

@@ -1,6 +1,6 @@
 """Prédiction d'une nouvelle ligne saisie dans le formulaire.
 
-Responsable : Akram.
+Responsable : AICHOUNE Akram.
 """
 
 import pandas as pd

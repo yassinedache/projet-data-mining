@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ModSim | Prétraitement et classification</title>
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/app.css?v=33">
+<link rel="stylesheet" href="css/app.css?v=34">
 </head>
 <body>
 <header class="top">
@@ -56,9 +56,18 @@
         <li><b>Évaluer</b><span>Accuracy, précision, rappel, F1, matrice de confusion et courbe ROC.</span></li>
         <li><b>Prédire</b><span>Saisir une nouvelle ligne et obtenir sa classe.</span></li>
       </ol>
+      <h2 class="equipe-titre">L'équipe</h2>
+      <ul class="equipe">
+        <li><b>DACHE Yassine Abderrezak</b><span>Chef d'équipe · interface, serveur, prétraitement simple, valeurs manquantes, suggestions</span></li>
+        <li><b>AICHOUNE Akram</b><span>Découpage, valeurs aberrantes, normalisation, encodage, prédiction</span></li>
+        <li><b>MERAD Salim</b><span>KNN et évaluation</span></li>
+        <li><b>BOUKHEMKHEM Lina</b><span>Naïve Bayes et réseau de neurones</span></li>
+        <li><b>SI SALEM Lina</b><span>C4.5 (codé à la main)</span></li>
+        <li><b>AMIR Maria</b><span>CART</span></li>
+      </ul>
       <div class="callout">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
-        <p>Projet de Data Mining réalisé par Yacine, Akram, Salim, Lina, Lina2 et Maria. Les calculs se font en Python (pandas et scikit-learn) sur le serveur Flask.</p>
+        <p>Projet de Data Mining (USTHB, Master 1 HPC), encadré par Mme Sadjia BABA ALI et Mme Yasmine BOULAHIA. Les calculs se font en Python (pandas et scikit-learn) sur le serveur Flask.</p>
       </div>
     </div>
   </section>
@@ -164,7 +173,7 @@
 
         <h2 class="section-title">2. Découpage train / test</h2>
         <div class="card etape" id="decoupageCard">
-          <div class="etape-head"><div class="etape-titre"><span class="step-num" id="decoupageNum">5</span><h2>Découpage train / test</h2></div><div class="row"><span class="owner">Akram</span></div></div>
+          <div class="etape-head"><div class="etape-titre"><span class="step-num" id="decoupageNum">5</span><h2>Découpage train / test</h2></div><div class="row"><span class="owner">AICHOUNE Akram</span></div></div>
           <div id="decoupageCorps">
             <p class="etape-aide">Les traitements suivants apprennent sur le train seulement, puis sont appliqués au test : c'est ce qui évite la fuite de données.</p>
             <div id="decoupageSuggestion"></div>
@@ -285,7 +294,7 @@
 
 <footer class="foot">
   <div class="wrap foot-in">
-    <span>ModSim · Projet Data Mining · USTHB, Master 1 HPC · Yacine, Akram, Salim, Lina, Lina2, Maria</span>
+    <span>ModSim · Projet Data Mining · USTHB, Master 1 HPC · DACHE, AICHOUNE, MERAD, BOUKHEMKHEM, SI SALEM, AMIR</span>
     <a href="https://github.com/yassinedache/projet-data-mining" target="_blank" rel="noreferrer">Code source</a>
   </div>
 </footer>
@@ -293,6 +302,6 @@
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="vendor/chart.umd.min.js"></script>
-<script src="js/app.js?v=33"></script>
+<script src="js/app.js?v=34"></script>
 </body>
 </html>

@@ -17,9 +17,9 @@ L'ORDRE de la liste ETAPES est l'ordre imposé dans l'interface. Il y a deux pha
    (avec ce qui a été appris sur le train) : elle sert pour la page Prédiction.
    Si on supprime des lignes du train, garder l'index pandas : app.py réaligne y_train.
 
-Partie A : Yacine — corriger_types, supprimer_colonnes, supprimer_doublons, uniformiser_categories,
+Partie A : DACHE Yassine Abderrezak, corriger_types, supprimer_colonnes, supprimer_doublons, uniformiser_categories,
                      traiter_manquantes, supprimer_doublons_apres.
-Partie B : Akram — decouper, traiter_outliers, normaliser, encoder.
+Partie B : AICHOUNE Akram, decouper, traiter_outliers, normaliser, encoder.
 
 Le message s'affiche dans l'historique, par exemple : "3 doublons supprimés".
 "selection" dit à l'interface quelles colonnes cocher automatiquement pour chaque méthode :
@@ -38,21 +38,21 @@ from utils.chargement import texte_en_nombre
 
 ETAPES = [
     # ---------------------------------------------------- 1. Traitement simple (sans fuite)
-    {"id": "types", "phase": "simple", "titre": "Corriger les types", "responsable": "Yacine",
+    {"id": "types", "phase": "simple", "titre": "Corriger les types", "responsable": "DACHE Yassine Abderrezak",
      "fonction": "corriger_types", "colonnes": "categorielles", "compteur": "num_texte", "badge": "nombres en texte",
      "seulement": "num_texte",   # on ne propose que les colonnes concernées (convertir du vrai texte le viderait)
      "methodes": [["numerique", "Convertir en nombre"]],
      "selection": {"numerique": {"cocher": "num_texte"}},
      "aide": "Les colonnes qui contiennent des nombres enregistrés comme du texte sont cochées."},
     {"id": "colonnes", "phase": "simple", "titre": "Supprimer les attributs non significatifs",
-     "responsable": "Yacine", "fonction": "supprimer_colonnes", "methodes": None, "colonnes": "toutes",
+     "responsable": "DACHE Yassine Abderrezak", "fonction": "supprimer_colonnes", "methodes": None, "colonnes": "toutes",
      "aide": "Attributs numériques ou catégoriels inutiles : index enregistré par erreur, identifiant, "
              "colonne redondante…"},
     {"id": "doublons", "phase": "simple", "titre": "Supprimer les doublons",
-     "responsable": "Yacine", "fonction": "supprimer_doublons", "methodes": None, "colonnes": None,
+     "responsable": "DACHE Yassine Abderrezak", "fonction": "supprimer_doublons", "methodes": None, "colonnes": None,
      "aide": "Supprime les lignes identiques et garde la première."},
     {"id": "categories", "phase": "simple", "titre": "Standardiser les valeurs catégorielles",
-     "responsable": "Yacine", "fonction": "uniformiser_categories", "colonnes": "categorielles",
+     "responsable": "DACHE Yassine Abderrezak", "fonction": "uniformiser_categories", "colonnes": "categorielles",
      "avec_cible": True, "compteur": "casse",
      "methodes": [["minuscules", "Tout en minuscules"],
                   ["capitale", "Majuscule au début"]],
@@ -61,7 +61,7 @@ ETAPES = [
              "(majuscules, espaces). La classe cible est comprise."},
 
     # ---------------------------------------------------- 3. Après le découpage (appris sur le train)
-    {"id": "manquantes", "phase": "apres", "titre": "Valeurs manquantes", "responsable": "Yacine",
+    {"id": "manquantes", "phase": "apres", "titre": "Valeurs manquantes", "responsable": "DACHE Yassine Abderrezak",
      "fonction": "traiter_manquantes", "colonnes": "toutes", "compteur": "manquantes",
      # deux choix seulement : remplacer (conseillé) ou supprimer. « auto » prend la médiane pour un nombre
      # (elle résiste aux valeurs extrêmes, la moyenne non) et le mode pour une catégorie.
@@ -71,19 +71,19 @@ ETAPES = [
                    "supprimer": {"cocher": "manquantes"}},
      "aide": "La médiane et le mode sont calculés sur le train, puis appliqués au test."},
     {"id": "doublons_apres", "phase": "apres", "titre": "Supprimer les doublons après le remplacement",
-     "responsable": "Yacine", "fonction": "supprimer_doublons_apres", "methodes": None, "colonnes": None,
+     "responsable": "DACHE Yassine Abderrezak", "fonction": "supprimer_doublons_apres", "methodes": None, "colonnes": None,
      "aide": "Après le remplacement par la médiane et le mode, des lignes peuvent devenir identiques : "
              "on les cherche à nouveau dans le train (attributs + classe) et on les supprime."},
-    {"id": "outliers", "phase": "apres", "titre": "Valeurs aberrantes (IQR)", "responsable": "Akram",
+    {"id": "outliers", "phase": "apres", "titre": "Valeurs aberrantes (IQR)", "responsable": "AICHOUNE Akram",
      "fonction": "traiter_outliers", "colonnes": "numeriques",
      "methodes": [["clip", "Ramener aux bornes"], ["supprimer", "Supprimer les lignes (train)"]],
      "aide": "Bornes Q1 − 1,5 × IQR et Q3 + 1,5 × IQR, calculées sur le train. Une colonne avec IQR = 0 est ignorée."},
-    {"id": "normalisation", "phase": "apres", "titre": "Normalisation", "responsable": "Akram",
+    {"id": "normalisation", "phase": "apres", "titre": "Normalisation", "responsable": "AICHOUNE Akram",
      "fonction": "normaliser", "colonnes": "numeriques",
      "methodes": [["minmax", "Min-Max (entre 0 et 1, pas de valeurs négatives)"],
                   ["zscore", "Z-score (moyenne 0, écart-type 1 : donne des valeurs négatives)"]],
      "aide": "Min, max, moyenne et écart-type du train. Indispensable pour KNN, inutile pour les arbres."},
-    {"id": "encodage", "phase": "apres", "titre": "Encodage", "responsable": "Akram",
+    {"id": "encodage", "phase": "apres", "titre": "Encodage", "responsable": "AICHOUNE Akram",
      "fonction": "encoder", "colonnes": "categorielles",
      "methodes": [["label", "Label Encoding"], ["onehot", "One-Hot Encoding"]],
      "aide": "Les catégories sont apprises sur le train. Une catégorie inconnue dans le test reçoit un code à part."},

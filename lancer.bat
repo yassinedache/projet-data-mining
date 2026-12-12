@@ -3,15 +3,12 @@ rem Double-cliquer sur ce fichier : met le projet a jour, installe les bibliothe
 cd /d "%~dp0"
 title ModSim
 
-echo [1/3] Recuperation de la derniere version (git pull)...
-git pull --ff-only
-if errorlevel 1 (
-    echo.
-    echo   La mise a jour a echoue. Si vous aviez clone le projet avant le 30/11, tapez une seule fois :
-    echo     git fetch origin
-    echo     git reset --hard origin/main
-    echo   puis relancez lancer.bat. L'application demarre quand meme avec la version actuelle.
-    echo.
+rem Mise a jour seulement si le projet a ete clone avec git (rien a faire pour un ZIP telecharge)
+if exist ".git\" (
+    where git >nul 2>nul && (
+        echo [1/3] Recuperation de la derniere version ^(git pull^)...
+        git pull --ff-only || echo   La mise a jour a echoue : l'application demarre avec la version actuelle.
+    )
 )
 
 echo [2/3] Installation des bibliotheques (rapide si deja installees)...

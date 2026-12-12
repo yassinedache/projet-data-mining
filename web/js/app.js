@@ -565,7 +565,7 @@
     $("#decoupageSuggestion").innerHTML = actif && d.suggestion && d.suggestion.etape === "decoupage" ? suggestionHTML(d.suggestion) : "";
     $("#decoupageInfo").innerHTML = !pret ? `<p class="etape-resume">Disponible après les ${nbSimple()} étapes du traitement simple.</p>`
       : !dec ? ""
-        : dec.exemple ? aFaire("utils/pretraitement.py → decouper() — Akram", false, "Vous pouvez quand même tester la suite avec des résultats d'exemple.")
+        : dec.exemple ? aFaire("utils/pretraitement.py → decouper(), AICHOUNE Akram", false, "Vous pouvez quand même tester la suite avec des résultats d'exemple.")
           : `<div class="ok apparait">Train : <b>${nb(dec.train)}</b> lignes · Test : <b>${nb(dec.test)}</b> lignes (${dec.test_pct} %, graine ${dec.graine})</div>`;
 
     $("#historique").innerHTML = d.historique.length

@@ -366,3 +366,11 @@ table.data td.alerte { color: var(--red); font-weight: 700; }
 .bandeau-serveur { background: var(--red-soft); color: #7f1d1d; border-bottom: 1px solid #f5c2c0; padding: 12px 16px; text-align: center; font-size: 15px; line-height: 1.6; }
 .bandeau-serveur code { background: #fff; color: #7f1d1d; }
 .bandeau-serveur a { color: #7f1d1d; font-weight: 700; }
+
+/* ---------- l'équipe (accueil) ---------- */
+.equipe-titre { font-size: 20px; margin: 26px 0 12px; color: var(--ink); }
+.equipe { list-style: none; padding: 0; margin: 0 0 18px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.equipe li { border: 1.5px solid var(--line); border-radius: 12px; padding: 12px 14px; background: #fff; display: flex; flex-direction: column; gap: 4px; }
+.equipe b { color: var(--ink); font-size: 15px; }
+.equipe span { color: var(--muted); font-size: 13px; }
+@media (max-width: 800px) { .equipe { grid-template-columns: 1fr; } }

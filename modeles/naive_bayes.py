@@ -1,6 +1,6 @@
 """Naïve Bayes.
 
-Responsable : Lina.
+Responsable : BOUKHEMKHEM Lina.
 
 Deux variantes :
 - GaussianNB    : chaque attribut numérique suit une loi normale par classe (moyenne, variance apprises sur le train).
@@ -14,7 +14,7 @@ from sklearn.naive_bayes import CategoricalNB, GaussianNB
 
 NOM = "Naïve Bayes"
 DESCRIPTION = "Applique le théorème de Bayes en supposant les attributs indépendants."
-RESPONSABLE = "Lina"
+RESPONSABLE = "BOUKHEMKHEM Lina"
 PARAMETRES = [
     {"nom": "variante", "label": "Variante", "type": "choix", "choix": ["GaussianNB", "CategoricalNB"], "defaut": "GaussianNB"},
     {"nom": "var_smoothing", "label": "Lissage GaussianNB (var_smoothing)", "type": "choix",

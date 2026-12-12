@@ -1,6 +1,6 @@
 """Arbre de décision C4.5 (entropie, gain, SplitInfo, GainRatio).
 
-Responsable : Lina2.
+Responsable : SI SALEM Lina.
 
 Deux versions :
 - "à la main (GainRatio)" : le vrai C4.5 codé avec numpy. À chaque nœud, on calcule pour chaque attribut
@@ -25,7 +25,7 @@ from utils import dessin_arbre
 
 NOM = "C4.5"
 DESCRIPTION = "Arbre de décision qui choisit l'attribut avec le meilleur GainRatio."
-RESPONSABLE = "Lina2"
+RESPONSABLE = "SI SALEM Lina"
 PARAMETRES = [
     {"nom": "version", "label": "Version", "type": "choix", "choix": ["à la main (GainRatio)", "sklearn (entropy)"],
      "defaut": "à la main (GainRatio)"},

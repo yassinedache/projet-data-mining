@@ -1,6 +1,6 @@
 """Suggestions pour chaque étape du prétraitement.
 
-Responsable : Yacine.
+Responsable : DACHE Yassine Abderrezak.
 
 Pour l'étape en cours, on regarde les données (avant le découpage : tout le dataset ; après : le TRAIN seulement,
 pour ne rien apprendre du test) et on propose une méthode et des colonnes, avec une explication simple.

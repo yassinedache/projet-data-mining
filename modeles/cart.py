@@ -1,6 +1,6 @@
 """Arbre de décision CART (indice de Gini, arbre binaire).
 
-Responsable : Maria.
+Responsable : AMIR Maria.
 """
 
 from sklearn.tree import DecisionTreeClassifier
@@ -9,7 +9,7 @@ from utils import dessin_arbre
 
 NOM = "CART"
 DESCRIPTION = "Arbre binaire qui choisit la coupure avec le plus petit indice de Gini."
-RESPONSABLE = "Maria"
+RESPONSABLE = "AMIR Maria"
 PARAMETRES = [
     {"nom": "max_depth", "label": "Profondeur max", "type": "entier", "min": 1, "max": 20, "pas": 1, "defaut": 5},
     {"nom": "min_samples_leaf", "label": "Min. lignes par feuille", "type": "entier", "min": 1, "max": 30, "pas": 1, "defaut": 1},

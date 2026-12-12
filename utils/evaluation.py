@@ -1,6 +1,6 @@
 """Évaluation commune aux 4 modèles.
 
-Responsable : Salim.
+Responsable : MERAD Salim.
 
 Les métriques (accuracy, précision, rappel, F1, matrice de confusion, courbe ROC),
 calculées sur le jeu de TEST, pour pouvoir comparer KNN, Naïve Bayes, C4.5, CART et le réseau de neurones.

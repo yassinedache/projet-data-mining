@@ -1,123 +1,100 @@
-# ModSim – Projet Data Mining
+# ModSim : application web de prétraitement et de classification des données
 
-Application web (Flask) pour importer un dataset, le visualiser, le prétraiter sans fuite de données,
-entraîner 4 classifieurs (KNN, Naïve Bayes, C4.5, CART), les évaluer, les comparer et faire des prédictions.
+Projet final du module **Data Mining**, USTHB, Faculté d'Informatique, Master 1 Calcul Haute Performance (HPC), année 2026/2027.
 
-USTHB · Master 1 HPC · Module Data Mining
-Équipe : Yacine (chef d'équipe), Akram, Salim, Lina, Lina2, Maria
+**Encadré par :** Mme Sadjia BABA ALI (chargée de cours) et Mme Yasmine BOULAHIA (chargée de TP).
 
-## Lancer l'application
+**Réalisé par :**
 
-**Windows : double-cliquer sur `lancer.bat`.** Il fait tout seul :
-1. `git pull` (récupère la dernière version du groupe) ;
-2. installe les bibliothèques qui manquent (`requirements.txt`, Python 3.8 ou plus récent) ;
-3. lance le serveur et ouvre le navigateur sur http://127.0.0.1:5000.
+| Membre | Partie réalisée |
+| --- | --- |
+| DACHE Yassine Abderrezak (chef d'équipe) | interface, serveur Flask, import et visualisations, prétraitement simple, valeurs manquantes, suggestions, intégration et tests |
+| AICHOUNE Akram | découpage train / test, valeurs aberrantes, normalisation, encodage, prédiction |
+| MERAD Salim | KNN, évaluation commune (métriques, matrice de confusion, ROC), tests unitaires |
+| BOUKHEMKHEM Lina | Naïve Bayes, réseau de neurones (rétropropagation) |
+| SI SALEM Lina | C4.5 codé à la main (GainRatio) |
+| AMIR Maria | CART |
 
-Mac / Linux : `./lancer.sh`. À la main : `pip install -r requirements.txt` puis `python app.py`.
+Le rapport du projet est dans [`rapport/Rapport_ModSim.pdf`](rapport/Rapport_ModSim.pdf).
 
-- Laissez la fenêtre noire ouverte pendant que vous utilisez l'appli (c'est le serveur). Pour arrêter : fermez-la.
-- Après un `git pull` ou une modification du code, il suffit de recharger la page : le serveur redémarre tout seul.
-- ⚠️ Ne pas ouvrir `web/index.html` en double-cliquant : l'interface a besoin du serveur Flask
-  (un bandeau rouge le rappelle).
+## Description
 
-## Utiliser l'application
+ModSim fait tout le chemin de la fouille de données, des données brutes jusqu'à la prédiction, sur **n'importe quel dataset de classification** :
 
-Chaque page a un bouton **« Continuer »** en bas, qui se débloque quand l'étape est finie.
-
-1. **Données** : importer un fichier CSV, Excel (une seule feuille) ou ARFF, ou cliquer sur
-   « Utiliser le dataset d'exemple » (housing), regarder les visualisations (lignes, valeurs aberrantes,
-   matrice de corrélation…), puis choisir la **classe cible** en bas de la page.
-   Si la cible est numérique avec beaucoup de valeurs (ex. `price`), l'appli propose de la **discrétiser** :
-   regrouper les valeurs en 2 à 5 classes (« 1. bas », « 2. moyen », « 3. élevé »), de **même effectif**
-   (quantiles, conseillé) ou de **même largeur**, avec un aperçu des classes avant d'appliquer.
-2. **Visualisations** (même page, dans l'ordre donné par la prof) : les 10 premières lignes, les types,
-   les doublons et les valeurs manquantes par colonne, la distribution des valeurs numériques et catégorielles,
-   les valeurs uniques, la matrice de corrélation et les boxplots.
-3. **Prétraitement**, une étape à la fois (on peut appliquer ou passer chaque étape) :
-   - **Traitement simple, sans fuite** : corriger les types → supprimer les attributs non significatifs
-     → supprimer les doublons → standardiser les valeurs catégorielles ;
-   - **Découpage train / test** (stratifié, part du test et graine réglables) ;
-   - **Après le découpage, appris sur le train et appliqué au test** : valeurs manquantes
-     → doublons après le remplacement → valeurs aberrantes (IQR) → normalisation → encodage.
-
-   Les colonnes à traiter sont cochées automatiquement selon la méthode choisie.
-   Chaque étape affiche une **💡 Suggestion** calculée sur les données (méthode, colonnes et pourquoi) ;
-   « Utiliser la suggestion » remplit les choix, puis on clique sur « Appliquer ».
-4. **Classification** : choisir un modèle, régler ses paramètres, l'entraîner. On voit l'accuracy, la précision,
-   le rappel, le F1, l'AUC, l'accuracy sur le train, la matrice de confusion, la courbe ROC et les détails du modèle.
-5. **Évaluation** : tableau comparatif des modèles entraînés, meilleur modèle (F1) et courbes ROC superposées.
-6. **Prédiction** : saisir une ligne ou importer un fichier ; l'appli applique le même prétraitement que le train
-   et affiche la classe prédite avec ses probabilités (téléchargement CSV pour un fichier).
+1. **Données** : importer un fichier CSV, Excel ou ARFF, puis le visualiser (10 premières lignes, types, doublons et valeurs manquantes par colonne, distributions, valeurs uniques, matrice de corrélation, boxplots). Choisir la classe cible, et la discrétiser si elle est numérique (même effectif ou même largeur).
+2. **Prétraitement** : 10 étapes dans l'ordre qui évite la **fuite de données**. D'abord les traitements simples (types, attributs non significatifs, doublons, catégories), puis le découpage train / test stratifié, puis les traitements appris **sur le train seulement** et appliqués au test (valeurs manquantes, valeurs aberrantes IQR, normalisation Min-Max ou Z-score, encodage Label ou One-Hot). Pour chaque étape, l'application calcule une **suggestion expliquée** avec les notions du cours (khi-deux, skewness, IQR, corrélation).
+3. **Classification** : entraîner 5 modèles en réglant leurs paramètres. Pour chaque modèle : accuracy, précision, rappel, F1, AUC, accuracy du train, matrice de confusion, courbe ROC et un détail propre au modèle.
+4. **Évaluation** : tableau comparatif, meilleur modèle selon le F1, graphiques et courbes ROC moyennes.
+5. **Prédiction** : remplir une nouvelle ligne ou importer un fichier. Chaque ligne passe par le même prétraitement que le train, puis le modèle donne la classe et ses probabilités (résultat téléchargeable en CSV).
 
 ## Les modèles
 
-| Modèle | Fichier | Ce qu'il fait | Détails affichés |
+| Modèle | Fichier | Ce qu'il fait | Détail affiché |
 | --- | --- | --- | --- |
-| KNN | `modeles/knn.py` | k plus proches voisins (k, distance euclidienne ou manhattan, poids des voisins) | Courbe accuracy en fonction de k (validation croisée sur le train) |
-| Naïve Bayes | `modeles/naive_bayes.py` | GaussianNB, ou CategoricalNB avec découpage en intervalles appris sur le train | Probabilités a priori des classes |
-| C4.5 | `modeles/c45.py` | Version codée à la main (entropie, Gain, SplitInfo, GainRatio, règle de Quinlan) ou version sklearn (entropie) | Dessin de l'arbre (3 premiers niveaux) + règles SI … ALORS … (à la main), ou image plot_tree (sklearn) |
-| CART | `modeles/cart.py` | Arbre binaire avec l'indice de Gini (profondeur, min. lignes par feuille, élagage) | Dessin de l'arbre (3 premiers niveaux) + règles SI … ALORS … |
+| KNN | `modeles/knn.py` | k plus proches voisins (k, distance euclidienne ou manhattan, poids des voisins) | accuracy en fonction de k (validation croisée sur le train) |
+| Naïve Bayes | `modeles/naive_bayes.py` | GaussianNB, ou CategoricalNB avec des intervalles appris sur le train | probabilités a priori des classes |
+| C4.5 | `modeles/c45.py` | codé à la main : entropie, gain, SplitInfo, GainRatio, seuils pour les attributs continus, règle de Quinlan | dessin de l'arbre et règles SI ... ALORS ... |
+| CART | `modeles/cart.py` | arbre binaire avec l'indice de Gini, profondeur, élagage `ccp_alpha` | dessin de l'arbre et règles SI ... ALORS ... |
+| Réseau de neurones | `modeles/reseau_neurones.py` | perceptron multicouche codé à la main avec numpy (propagation avant, softmax, entropie croisée, rétropropagation, mini-lots), ou version scikit-learn pour comparer | courbe de l'erreur en fonction des époques |
 
-Résultats sur le dataset d'exemple (housing, cible `furnishingstatus`, 3 classes, 30 % de test) :
-accuracy entre 0,45 et 0,50 selon le modèle et le prétraitement.
+## Résultats sur le dataset d'exemple
+
+Dataset `housing_data2` (549 maisons, utilisé pendant les TP), cible `furnishingstatus` (3 classes), 30 % de test, graine 42, paramètres par défaut :
+
+| Modèle | Accuracy | Précision | Rappel | F1 | AUC | Accuracy train |
+| --- | --- | --- | --- | --- | --- | --- |
+| KNN (k = 5) | **0,497** | **0,502** | **0,486** | **0,486** | 0,609 | 0,624 |
+| Naïve Bayes (gaussien) | 0,436 | 0,431 | 0,431 | 0,423 | 0,631 | 0,489 |
+| C4.5 (à la main) | 0,472 | 0,448 | 0,440 | 0,437 | 0,606 | 0,645 |
+| CART | 0,454 | 0,422 | 0,404 | 0,385 | 0,556 | 0,690 |
+| Réseau de neurones | 0,491 | 0,473 | 0,458 | 0,454 | **0,632** | 0,555 |
+| *Classe majoritaire* | *0,417* | | | | *0,5* | |
+
+La cible `furnishingstatus` est peu liée aux autres attributs, donc tous les modèles restent modestes. Avec le prix discrétisé en 3 classes, les résultats montent : Naïve Bayes atteint 0,809 d'accuracy et le réseau de neurones 0,728. L'analyse complète est dans le rapport.
+
+## Lancer l'application
+
+Il faut Python 3.8 ou plus récent.
+
+- **Windows** : double-cliquer sur `lancer.bat`. Il installe les bibliothèques qui manquent, lance le serveur et ouvre le navigateur sur http://127.0.0.1:5000.
+- **Mac / Linux** : `./lancer.sh`.
+- **À la main** :
+
+```bash
+pip install -r requirements.txt
+python app.py
+```
+
+Puis ouvrir http://127.0.0.1:5000. Le bouton « Utiliser le dataset d'exemple » de la page Données charge `housing_data2.csv`, et le fichier `data/exemple/maisons_a_predire.csv` sert à tester la prédiction d'un fichier. N'importe quel autre dataset de classification peut aussi être importé.
+
+## Tests
+
+```bash
+pip install pytest
+python -m pytest tests
+```
+
+9 tests : le KNN, et le réseau de neurones (apprentissage du XOR, probabilités, vérification du gradient de la rétropropagation par différences finies, version scikit-learn). Nous avons aussi vérifié les métriques de l'application avec scikit-learn, et notre C4.5 retrouve les valeurs de l'exemple « weather » du cours (gain 0,247, SplitInfo 1,577, GainRatio 0,156).
 
 ## Structure du projet
 
 ```text
 projet-data-mining/
-├── lancer.bat / lancer.sh  # double-clic : mise à jour + installation + lancement
-├── app.py                  # serveur Flask + routes de l'API
+├── app.py                  serveur Flask et routes de l'API
+├── lancer.bat / lancer.sh  installation et lancement
+├── requirements.txt
 ├── utils/
-│   ├── chargement.py       # import CSV / Excel / ARFF + résumé pour la page Données
-│   ├── pretraitement.py    # étapes du prétraitement + découpage train/test
-│   ├── suggestions.py      # suggestion (méthode, colonnes, explication) pour chaque étape
-│   ├── evaluation.py       # métriques, matrice de confusion, courbes ROC
-│   ├── prediction.py       # prédiction d'une nouvelle ligne
-│   ├── dessin_arbre.py     # dessin des arbres et règles SI … ALORS … (C4.5 et CART)
-│   └── exemples.py         # résultats d'exemple si une fonction n'est pas encore codée
-├── modeles/                # knn.py, naive_bayes.py, c45.py, cart.py
-├── tests/test_knn.py       # tests du KNN
-├── web/                    # l'interface (index.html, css/app.css, js/app.js, assets/, vendor/chart.umd.min.js)
-├── data/                   # le dataset choisi (.csv, .xlsx, .arff) ; data/exemple/ = housing pour tester
-│   └── exemple/            # housing_data2.csv (dataset d'exemple) et maisons_a_predire.csv (fichier d'exemple de la Prédiction)
-├── rapport/                # le rapport final
-└── requirements.txt
+│   ├── chargement.py       import CSV / Excel / ARFF et résumé des données
+│   ├── pretraitement.py    les 10 étapes du prétraitement et le découpage train / test
+│   ├── suggestions.py      la suggestion expliquée de chaque étape
+│   ├── evaluation.py       métriques, matrice de confusion, courbes ROC
+│   ├── prediction.py       prédiction d'une nouvelle ligne
+│   └── dessin_arbre.py     dessin des arbres et règles SI ... ALORS ...
+├── modeles/                knn.py, naive_bayes.py, c45.py, cart.py, reseau_neurones.py
+├── tests/                  test_knn.py, test_reseau_neurones.py
+├── web/                    l'interface (HTML, CSS, JavaScript, Chart.js)
+├── data/exemple/           housing_data2.csv et maisons_a_predire.csv
+└── rapport/                Rapport_ModSim.pdf
 ```
 
-## Qui a fait quoi
-
-| Partie | Fichiers | Qui | État |
-| --- | --- | --- | --- |
-| Interface, import, visualisations, serveur | `web/`, `app.py`, `utils/chargement.py` | Yacine | ✅ |
-| Prétraitement : traitement simple, valeurs manquantes | `utils/pretraitement.py` | Yacine | ✅ |
-| Prétraitement : découpage, outliers, normalisation, encodage | `utils/pretraitement.py` | Akram | ✅ |
-| Prédiction | `utils/prediction.py` | Akram | ✅ |
-| KNN + évaluation commune | `modeles/knn.py`, `utils/evaluation.py`, `tests/test_knn.py` | Salim | ✅ |
-| Naïve Bayes | `modeles/naive_bayes.py` | Lina | ✅ |
-| C4.5 | `modeles/c45.py` | Lina2 | ✅ |
-| CART | `modeles/cart.py` | Maria | ✅ |
-| Rapport | `rapport/` | tous | ⏳ |
-
-## Pour modifier le code
-
-Vous n'avez pas besoin de toucher au HTML ou au JavaScript : l'interface affiche directement ce que les fonctions
-Python renvoient. Ce que chaque fonction reçoit et doit renvoyer est écrit dans sa docstring.
-
-- **Étapes du traitement simple** : `fonction(df, methode, colonnes)` → `(nouveau_df, message)`.
-- **Étapes après le découpage** : `fonction(X_train, X_test, methode, colonnes)` → `(X_train, X_test, appliquer, message)` ;
-  `appliquer(df)` refait la même transformation sur une nouvelle ligne (page Prédiction).
-- **Modèles** : `entrainer(X_train, y_train, **params)` renvoie un objet avec `.predict()`, `.predict_proba()`
-  et `.classes_` ; `details(modele, split)` renvoie une courbe, un tableau, une image ou un texte.
-- Les méthodes et colonnes de chaque étape sont dans la liste `ETAPES` de `utils/pretraitement.py`,
-  les paramètres d'un modèle (curseurs et listes) dans la liste `PARAMETRES` de son fichier.
-- Si une fonction lève `NotImplementedError`, l'interface affiche un **bandeau jaune** qui dit quel fichier compléter.
-  Si elle plante, la page affiche l'erreur et la fenêtre de `lancer.bat` donne le détail complet.
-
-Lancer les tests : `pip install pytest` puis `python -m pytest tests`.
-
-## Règles GitHub
-
-- Une branche par personne ou par sujet (ex. `salim/knn`, `akram/prediction`), puis une Pull Request vers `main`.
-- Personne ne pousse directement sur `main` : Yacine teste la Pull Request et la fusionne.
-- Des commits clairs en français, par exemple : `KNN : ajout de la courbe accuracy en fonction de k`.
-- Avant de commencer à travailler : `git pull` (ou `lancer.bat`) pour partir de la dernière version.
+**Technologies :** Python, Flask, pandas, numpy, scikit-learn, scipy, matplotlib, HTML / CSS / JavaScript, Chart.js.

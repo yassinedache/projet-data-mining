@@ -1,6 +1,6 @@
 """Import des fichiers (CSV, Excel une feuille, ARFF) et résumé du dataset pour la page Données.
 
-Responsable : Yacine.
+Responsable : DACHE Yassine Abderrezak.
 """
 
 import io

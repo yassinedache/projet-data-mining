@@ -2,11 +2,10 @@
 # Mac / Linux : ./lancer.sh  -> met le projet à jour, installe les bibliothèques et lance l'application.
 cd "$(dirname "$0")" || exit 1
 
-echo "[1/3] Récupération de la dernière version (git pull)..."
-if ! git pull --ff-only; then
-    echo "  La mise à jour a échoué. Si vous aviez cloné le projet avant le 30/11, tapez une seule fois :"
-    echo "    git fetch origin && git reset --hard origin/main"
-    echo "  L'application démarre quand même avec la version actuelle."
+# mise à jour seulement si le projet a été cloné avec git (rien à faire pour un ZIP téléchargé)
+if [ -d .git ] && command -v git >/dev/null 2>&1; then
+    echo "[1/3] Récupération de la dernière version (git pull)..."
+    git pull --ff-only || echo "  La mise à jour a échoué : l'application démarre avec la version actuelle."
 fi
 
 echo "[2/3] Installation des bibliothèques..."

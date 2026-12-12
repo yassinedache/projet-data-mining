@@ -10,6 +10,7 @@ METRIQUES = {
     "nb": {"accuracy": 0.75, "precision": 0.74, "rappel": 0.75, "f1": 0.74, "auc": 0.82, "accuracy_train": 0.77},
     "c45": {"accuracy": 0.80, "precision": 0.79, "rappel": 0.78, "f1": 0.78, "auc": 0.81, "accuracy_train": 0.95},
     "cart": {"accuracy": 0.81, "precision": 0.80, "rappel": 0.80, "f1": 0.80, "auc": 0.83, "accuracy_train": 0.96},
+    "rn": {"accuracy": 0.79, "precision": 0.78, "rappel": 0.78, "f1": 0.78, "auc": 0.85, "accuracy_train": 0.88},
 }
 
 ROC = {"fpr": [0, 0.05, 0.12, 0.25, 0.42, 0.65, 1], "tpr": [0, 0.38, 0.6, 0.77, 0.88, 0.95, 1]}

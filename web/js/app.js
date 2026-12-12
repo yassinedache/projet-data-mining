@@ -3,8 +3,8 @@
   "use strict";
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-  const BLEU = "#1a73e8", VERT = "#2e9e44", ORANGE = "#f29900", ROUGE = "#d93025", GRIS = "#9ca3af";
-  const COULEURS = { knn: BLEU, nb: VERT, c45: ORANGE, cart: ROUGE };
+  const BLEU = "#1a73e8", VERT = "#2e9e44", ORANGE = "#f29900", ROUGE = "#d93025", VIOLET = "#8e44ad", GRIS = "#9ca3af";
+  const COULEURS = { knn: BLEU, nb: VERT, c45: ORANGE, cart: ROUGE, rn: VIOLET };
   const PAGES = ["accueil", "donnees", "pretraitement", "classification", "evaluation", "prediction"];
   const S = { donnees: null, etapes: [], modeles: [], modele: "knn", resultats: {}, charts: {}, formulaire: null,
               predMode: "ligne", predFichier: null, lot: null };
@@ -729,8 +729,8 @@
     if (r.details && r.details.type === "courbe") {
       chart("detailChart", {
         type: "line",
-        data: { labels: r.details.x, datasets: [{ label: "Accuracy", data: r.details.y, borderColor: BLEU, backgroundColor: BLEU, tension: .25, pointRadius: 3 }] },
-        options: { plugins: { legend: { display: false } }, scales: { x: { title: { display: true, text: r.details.xlabel || "" } }, y: { title: { display: true, text: "Accuracy" } } } },
+        data: { labels: r.details.x, datasets: [{ label: r.details.ylabel || "Accuracy", data: r.details.y, borderColor: BLEU, backgroundColor: BLEU, tension: .25, pointRadius: r.details.y.length > 60 ? 0 : 3 }] },
+        options: { plugins: { legend: { display: false } }, scales: { x: { title: { display: true, text: r.details.xlabel || "" } }, y: { title: { display: true, text: r.details.ylabel || "Accuracy" } } } },
       });
     }
   }

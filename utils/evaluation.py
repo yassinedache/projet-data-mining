@@ -3,7 +3,7 @@
 Responsable : Salim.
 
 Les métriques (accuracy, précision, rappel, F1, matrice de confusion, courbe ROC),
-calculées sur le jeu de TEST, pour pouvoir comparer KNN, Naïve Bayes, C4.5 et CART.
+calculées sur le jeu de TEST, pour pouvoir comparer KNN, Naïve Bayes, C4.5, CART et le réseau de neurones.
 """
 
 import numpy as np

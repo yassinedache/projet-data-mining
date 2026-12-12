@@ -1,4 +1,4 @@
-"""Les 4 classifieurs. Chaque fichier expose : NOM, DESCRIPTION, RESPONSABLE, PARAMETRES,
+"""Les 5 classifieurs. Chaque fichier expose : NOM, DESCRIPTION, RESPONSABLE, PARAMETRES,
 entrainer(X_train, y_train, **params) et details(modele, split).
 
 PARAMETRES construit automatiquement les curseurs et les listes de la page Classification :
@@ -7,6 +7,6 @@ PARAMETRES construit automatiquement les curseurs et les listes de la page Class
 "type" vaut "entier", "reel" ou "choix".
 """
 
-from . import c45, cart, knn, naive_bayes
+from . import c45, cart, knn, naive_bayes, reseau_neurones
 
-MODELES = {"knn": knn, "nb": naive_bayes, "c45": c45, "cart": cart}
+MODELES = {"knn": knn, "nb": naive_bayes, "c45": c45, "cart": cart, "rn": reseau_neurones}

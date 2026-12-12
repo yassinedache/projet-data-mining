@@ -199,7 +199,7 @@ td.rempli small { margin-left: 6px; font-style: normal; font-size: 10.5px; font-
 .historique .vide-h { list-style: none; margin-left: -20px; color: var(--muted); }
 
 /* ---------- models & params ---------- */
-.models { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.models { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
 .model { display: flex; flex-direction: column; gap: 4px; justify-content: flex-start; text-align: left; border: 1.5px solid var(--line); background: #fff; border-radius: 12px; padding: 12px 14px; cursor: pointer; font: inherit; color: var(--text); }
 .model b { display: block; color: var(--ink); font-size: 16px; }
 .model small { color: var(--muted); font-size: 13px; }

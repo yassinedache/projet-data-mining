@@ -91,7 +91,11 @@ def texte_en_nombre(serie):
     enlève les guillemets ("7420" → 7420), les espaces (12 500 → 12500), le + final (3+ → 3, « 3 ou plus »)
     et lit la virgule décimale (2,5 → 2.5)."""
     s = serie.astype(str).str.strip().str.strip("\"'").str.strip()
-    s = s.str.replace(r"[\s\u00a0\u202f]", "", regex=True).str.replace(r"\+$", "", regex=True)
+    # espaces ins\u00e9cables (12 500 \u00e9crit par Excel) enlev\u00e9s sans expression r\u00e9guli\u00e8re : avec pandas 3 + pyarrow,
+    # le moteur RE2 refuse l'\u00e9criture \u00a0 dans un motif
+    for espace in ("\u00a0", "\u202f"):
+        s = s.str.replace(espace, "", regex=False)
+    s = s.str.replace(r"\s", "", regex=True).str.replace(r"\+$", "", regex=True)
     s = s.where(~s.str.fullmatch(r"-?\d+,\d+"), s.str.replace(",", ".", regex=False))
     return pd.to_numeric(s.where(serie.notna()), errors="coerce")
 

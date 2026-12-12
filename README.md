@@ -26,3 +26,52 @@ ModSim est une application web (Python, Flask, pandas, scikit-learn) qui fait to
 | **BOUKHEMKHEM Lina** | Naïve Bayes, réseau de neurones |
 | **SI SALEM Lina** | C4.5 |
 | **AMIR Maria** | CART |
+
+## Lancer l'application
+
+Il faut Python 3.8 ou plus récent.
+
+- **Windows** : double-cliquer sur `lancer.bat`. Il installe les bibliothèques qui manquent, lance le serveur et ouvre le navigateur sur http://127.0.0.1:5000.
+- **Mac / Linux** : `./lancer.sh`.
+- **À la main** :
+
+```bash
+pip install -r requirements.txt
+python app.py
+```
+
+Puis ouvrir http://127.0.0.1:5000 et laisser la fenêtre du serveur ouverte pendant l'utilisation. Le bouton « Utiliser le dataset d'exemple » de la page Données charge `housing_data2.csv`, et le fichier `data/exemple/maisons_a_predire.csv` sert à tester la prédiction d'un fichier. N'importe quel autre dataset de classification peut aussi être importé.
+
+Lancer les tests :
+
+```bash
+pip install pytest
+python -m pytest tests
+```
+
+## Structure du projet
+
+```text
+projet-data-mining/
+├── app.py                  serveur Flask et routes de l'API
+├── lancer.bat / lancer.sh  installation et lancement
+├── requirements.txt        bibliothèques Python
+├── utils/
+│   ├── chargement.py       import CSV / Excel / ARFF et résumé des données
+│   ├── pretraitement.py    les 10 étapes du prétraitement et le découpage train / test
+│   ├── suggestions.py      la suggestion expliquée de chaque étape
+│   ├── evaluation.py       métriques, matrice de confusion, courbes ROC
+│   ├── prediction.py       prédiction d'une nouvelle ligne ou d'un fichier
+│   ├── dessin_arbre.py     dessin des arbres et règles SI ... ALORS ...
+│   └── exemples.py         résultats d'exemple quand une fonction n'est pas encore codée
+├── modeles/
+│   ├── knn.py              KNN
+│   ├── naive_bayes.py      Naïve Bayes
+│   ├── c45.py              C4.5 codé à la main
+│   ├── cart.py             CART
+│   └── reseau_neurones.py  réseau de neurones (rétropropagation)
+├── tests/                  test_knn.py, test_reseau_neurones.py
+├── web/                    l'interface : index.html, css/, js/, assets/, vendor/ (Chart.js)
+├── data/exemple/           housing_data2.csv et maisons_a_predire.csv
+└── rapport/                Rapport_ModSim.pdf
+```
